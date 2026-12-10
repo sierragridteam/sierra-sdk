@@ -11,6 +11,85 @@ const cameras = s.zV1CameraList.parse(fixtureData.cameras).cameras;
 const scanners = s.zV1ScannerList.parse(fixtureData.scanners).scanners;
 export const fixtureNodes = events.filter(x=>x.mesh).map(x=>({id:x.id,name:x.headline,publicKey:x.mesh!.publicKey}));
 const STALE_LAST_SUCCESS = '2026-11-05T12:00:00Z';
+// What the gateway radios heard (`getMeshDelivery`), stored as the API's default answer: hourly buckets over the
+// 24 hours before FIXTURE_NOW. Other buckets, windows and places are worked out from those hours below.
+const delivery = s.zV1MeshDelivery.parse(fixtureData.meshDelivery);
+const packetDetails = fixtureData.meshPackets.packets.map(x=>s.zV1MeshPacketDetail.parse(x));
+const HOUR_MS=3600000;
+const stamp=(ms:number)=>new Date(ms).toISOString().replace('.000Z','Z');
+const total=<T,>(rows:readonly T[],pick:(row:T)=>number)=>rows.reduce((n,row)=>n+pick(row),0);
+const least=(values:number[])=>values.length?Math.min(...values):0;
+type DeliveryScope={kind:'ALL'|'ATTACHED'|'RADIUS';radiusKm:number|null;has:(nodeId:string)=>boolean};
+/** How `place` chooses gateway radios, as the API does: every listed radio without one, the attached nodes of an area or county, the radios within `radiusKm` of a town. */
+function deliveryScope(place:typeof places[number]|undefined,radiusKm:number):DeliveryScope{
+ if(!place)return {kind:'ALL',radiusKm:null,has:()=>true};
+ const node=(id:string)=>events.find(x=>x.id===id);
+ if(place.kind!=='TOWN')return {kind:'ATTACHED',radiusKm:null,has:id=>node(id)?.placeIds.includes(place.id)??false};
+ const centre=place.geometry?.centroid,rad=Math.PI/180;
+ return {kind:'RADIUS',radiusKm,has:id=>{
+  const at=node(id)?.geometry?.centroid;if(!at||!centre)return false;
+  const h=Math.sin((at.lat-centre.lat)*rad/2)**2+Math.cos(at.lat*rad)*Math.cos(centre.lat*rad)*Math.sin((at.lng-centre.lng)*rad/2)**2;
+  return 2*6371*Math.asin(Math.sqrt(h))<=radiusKm;
+ }};
+}
+type DeliveryBucketSize='HOUR'|'DAY'|'WINDOW';
+/**
+ * The delivery answer for a window already cut to whole hours. A share is never averaged: the hours' `sharedPackets`
+ * and `otherPackets` are summed and divided, and it is `null` under `minComparedPackets`, as the API computes it.
+ */
+function deliveryAnswer(scenario:FixtureScenario,from:number,asked:number,size:DeliveryBucketSize,place:typeof places[number]|undefined,radiusKm:number){
+ const stream=scenario==='empty'?{lastReceivedAt:null,rolledUpThrough:null}:scenario==='stale'?{lastReceivedAt:STALE_LAST_SUCCESS,rolledUpThrough:STALE_LAST_SUCCESS}:delivery.stream;
+ const through=stream.rolledUpThrough?Date.parse(stream.rolledUpThrough):-Infinity;
+ // Only whole hours the hourly figures have passed are answered; with nothing left the answer covers nothing (from == to).
+ let to=Math.max(from,Math.min(asked,through)),truncated=false;
+ const within=<T extends {start:string}>(rows:readonly T[])=>rows.filter(x=>Date.parse(x.start)>=from&&Date.parse(x.start)<to);
+ if(scenario==='partial'){
+  // A cut answer stops at a whole hour, which `to` names.
+  const hours=within(delivery.activity).map(x=>Date.parse(x.start)).sort((a,b)=>a-b);
+  if(hours.length>3){to=hours[2]+HOUR_MS;truncated=true;}
+ }
+ // Days are UTC days, none starting before `from`; the window is one bucket starting at `from`.
+ const startOf=(start:string)=>size==='HOUR'?Date.parse(start):size==='WINDOW'?from:Math.max(from,Math.floor(Date.parse(start)/(24*HOUR_MS))*24*HOUR_MS);
+ const grouped=<T extends {start:string}>(rows:readonly T[])=>{
+  const groups=new Map<number,T[]>();
+  for(const row of within(rows))groups.set(startOf(row.start),[...(groups.get(startOf(row.start))??[]),row]);
+  return [...groups.entries()].sort((a,b)=>a[0]-b[0]);
+ };
+ type Hour=typeof delivery.receivers[number]['buckets'][number];
+ const merge=(start:number,rows:Hour[])=>{
+  const otherPackets=total(rows,x=>x.otherPackets),sharedPackets=total(rows,x=>x.sharedPackets);
+  return {start:stamp(start),hours:total(rows,x=>x.hours),hoursCounted:total(rows,x=>x.hoursCounted),hoursCompared:total(rows,x=>x.hoursCompared),packets:total(rows,x=>x.packets),distinctPackets:total(rows,x=>x.distinctPackets),floodPackets:total(rows,x=>x.floodPackets),lost:total(rows,x=>x.lost),otherPackets,sharedPackets,
+   otherReceivers:least(rows.map(x=>x.otherReceivers).filter(n=>n>0)),shareHeard:otherPackets>=delivery.minComparedPackets?sharedPackets/otherPackets:null};
+ };
+ const scope=deliveryScope(place,radiusKm);
+ const listed=scenario==='empty'?[]:delivery.receivers;
+ const receivers=listed.filter(x=>scope.has(x.id)).map(x=>({id:x.id,name:x.name,placeIds:x.placeIds,
+  lastHeardHour:x.lastHeardHour===null?null:stamp(Math.min(Date.parse(x.lastHeardHour),through-HOUR_MS)),
+  buckets:grouped(x.buckets).map(([start,rows])=>merge(start,rows))}));
+ // A place has no single share: the best and worst of its radios, and the least each share rests on.
+ const placeBuckets=(members:typeof listed)=>{
+  const starts=[...new Set(members.flatMap(x=>within(x.buckets).map(b=>startOf(b.start))))].sort((a,b)=>a-b);
+  return starts.map(start=>{
+   const hours=members.map(x=>within(x.buckets).filter(b=>startOf(b.start)===start)).filter(rows=>rows.length);
+   const shares=hours.map(rows=>merge(start,rows)).filter(b=>b.shareHeard!==null);
+   return {start:stamp(start),receivers:shares.length,shareHeardBest:shares.length?Math.max(...shares.map(b=>b.shareHeard!)):null,shareHeardWorst:shares.length?Math.min(...shares.map(b=>b.shareHeard!)):null,
+    hoursCounted:new Set(hours.flat().filter(b=>b.hoursCounted>0).map(b=>b.start)).size,hoursCompared:least(shares.map(b=>b.hoursCompared)),otherReceivers:least(shares.map(b=>b.otherReceivers)),packetsCompared:least(shares.map(b=>b.otherPackets)),
+    // Not part of the API's bucket: the end of the newest hour a radio of the place was compared in (the summary's `asOf`).
+    comparedThrough:Math.max(...hours.flat().filter(b=>b.hoursCompared>0).map(b=>Date.parse(b.start)+HOUR_MS))};
+  });
+ };
+ const placeRows=(place?[place]:places.filter(p=>listed.some(x=>x.placeIds.includes(p.id)))).map(p=>({place:p.slug,placeId:p.id,placeName:p.name,buckets:placeBuckets(listed.filter(x=>place?scope.has(x.id):x.placeIds.includes(p.id)))}));
+ const kinds=['channel','direct','other'] as const,classes=['firstHand','viaSierra','viaOther','unknown'] as const;
+ const activity=scenario==='empty'?[]:grouped(delivery.activity).map(([start,rows])=>{
+  // Classes lag the counts: `origin` is null when no hour of the bucket has them, and the flooded packets of an hour without them are `notClassed`.
+  const classed=rows.filter(x=>x.origin);
+  const origin=classed.length?{...Object.fromEntries(kinds.map(kind=>[kind,Object.fromEntries(classes.map(c=>[c,total(classed,x=>x.origin![kind][c])]))])),notClassed:total(classed,x=>x.origin!.notClassed)+total(rows.filter(x=>!x.origin),x=>x.floodPackets)}:null;
+  return {start:stamp(start),hours:total(rows,x=>x.hours),receivers:Math.max(...rows.map(x=>x.receivers)),receiverHours:total(rows,x=>x.receiverHours),floodPackets:total(rows,x=>x.floodPackets),channelPackets:total(rows,x=>x.channelPackets),directPackets:total(rows,x=>x.directPackets),origin};
+ });
+ // Radio checks are one figure per ordered pair for the fixture's own window; a pair is kept while its newest check is in the window asked for.
+ const reach=scenario==='empty'?[]:delivery.reach.filter(x=>Date.parse(x.lastSentAt)>=from&&Date.parse(x.lastSentAt)<to).map(x=>({...x,senderInScope:scope.has(x.sender),receiverInScope:scope.has(x.receiver)})).filter(x=>x.senderInScope||x.receiverInScope);
+ return {from:stamp(from),to:stamp(to),bucket:size,minListeningSeconds:delivery.minListeningSeconds,minComparedPackets:delivery.minComparedPackets,minReachChecks:delivery.minReachChecks,stream,truncated,scope:{kind:scope.kind,radiusKm:scope.radiusKm},receivers,places:placeRows,activity,reach};
+}
 const ranks=['INFO','MINOR','MODERATE','SEVERE','EXTREME'];
 // What the enum query parameters accept, read from the generated schemas so a regenerate keeps them current.
 // The API takes every named value except the zero value, plus two aliases of MESH.
@@ -30,8 +109,8 @@ export function createFixtureFetch({scenario='normal'}: {scenario?:FixtureScenar
   const error=(message:string,status=400)=>reply({code:status===404?5:3,codeName:status===404?'NOT_FOUND':'INVALID_ARGUMENT',message,details:[]},status);
   if(req.method!=='GET')return error('Fixtures support public GET only',405);
   const path=decodeURIComponent(url.pathname);const place=q.get('place');
-  if(scenario==='unavailable'&&(path==='/api/v1/events'||path.startsWith('/api/v1/events/')||path==='/api/v1/history'||path==='/api/v1/mesh/telemetry'||path==='/api/v1/mesh/links'))return unavailable(path==='/api/v1/mesh/links');
-  const allowed = new Set(['place','layer','status','severityMin','since','pageSize','pageToken','geometryFormat','from','to','node','window','kind','q','qTyping','counts','collapse','limit']);
+  if(scenario==='unavailable'&&(path==='/api/v1/events'||path.startsWith('/api/v1/events/')||path==='/api/v1/history'||path==='/api/v1/mesh/telemetry'||path==='/api/v1/mesh/links'||path==='/api/v1/mesh/delivery'||path==='/api/v1/mesh/packets'||path.startsWith('/api/v1/mesh/packets/')))return unavailable(path==='/api/v1/mesh/links');
+  const allowed = new Set(['place','layer','status','severityMin','since','pageSize','pageToken','geometryFormat','from','to','node','window','kind','q','qTyping','counts','collapse','limit','bucket','radiusKm','before','at']);
   for(const key of q.keys())if(!allowed.has(key))return error(`Unsupported fixture parameter: ${key}`);
   if(q.has('geometryFormat')&&q.get('geometryFormat')!=='OBJECT')return error('Fixtures support OBJECT geometry only');
   const foundPlace=(key:string)=>places.find(x=>x.slug===key||x.id===key);
@@ -151,13 +230,53 @@ export function createFixtureFetch({scenario='normal'}: {scenario?:FixtureScenar
    const age=Number(match[1])*({h:3600000,m:60000,s:1000}[match[2] as 'h']);
    return reply({window,generatedAt:FIXTURE_NOW,links:scenario==='empty'?[]:links.filter(x=>Date.parse(x.lastSeen)>=Date.parse(FIXTURE_NOW)-age)});
   }
+  if(path==='/api/v1/mesh/delivery'||path.startsWith('/api/v1/mesh/packets')){
+   // A proto enum parameter: its upper-case name or its number; anything else (lower case too) is refused.
+   const named=(key:string,names:readonly string[])=>{const raw=q.get(key)??'';const name=/^\d+$/.test(raw)?names[Number(raw)]:raw;return raw===''?names[0]:names.includes(name)?name:null;};
+   const now=Date.parse(FIXTURE_NOW);
+   const toAsked=Math.min(q.has('to')?Date.parse(q.get('to')!):now,now),fromAsked=q.has('from')?Date.parse(q.get('from')!):toAsked-24*HOUR_MS;
+   const radiusKm=Number(q.get('radiusKm')||0);if(!(radiusKm>=0&&radiusKm<=50))return error('radiusKm must be between 0 and 50');
+   const selected=place?foundPlace(place):undefined;
+   if(path==='/api/v1/mesh/delivery'){
+    const size=named('bucket',['MESH_DELIVERY_BUCKET_SIZE_UNSPECIFIED','HOUR','DAY','WINDOW']);
+    if(size===null)return error(`unknown bucket: ${JSON.stringify(q.get('bucket'))} (HOUR, DAY or WINDOW)`);
+    if(!(fromAsked<toAsked))return error('from must be before to');
+    if(toAsked-fromAsked>31*24*HOUR_MS)return error('the window is at most 31 days');
+    if(size==='HOUR'&&toAsked-fromAsked>7*24*HOUR_MS)return error('bucket HOUR answers at most 7 days: ask for DAY or a shorter window');
+    const whole=(ms:number)=>Math.floor(ms/HOUR_MS)*HOUR_MS;
+    const {places:rows,...answer}=deliveryAnswer(scenario,whole(fromAsked),whole(toAsked),size==='HOUR'||size==='DAY'||size==='WINDOW'?size:toAsked-fromAsked<=72*HOUR_MS?'HOUR':'DAY',selected,radiusKm||10);
+    return reply({...answer,places:rows.map(x=>({...x,buckets:x.buckets.map(({comparedThrough:_,...bucket})=>bucket)}))});
+   }
+   const scope=deliveryScope(selected,radiusKm||10);
+   if(path==='/api/v1/mesh/packets'){
+    const kind=named('kind',['MESH_PACKET_KIND_UNSPECIFIED','ADVERT','CHANNEL_TEXT','CHANNEL_DATA','RADIO_CHECK']);
+    if(kind===null)return error(`unknown kind: ${JSON.stringify(q.get('kind'))}`);
+    if(!(fromAsked<toAsked))return error('from must be before to');
+    const limit=Number(q.get('limit')||0),offset=Number(q.get('before')||0);
+    if(!Number.isInteger(limit)||limit<0)return error('limit must not be negative');
+    if(!Number.isInteger(offset)||offset<0)return error('Invalid fixture before');
+    // The raw record is kept about a week: `from` moves up to where it starts.
+    const keptSince=scenario==='empty'?null:fixtureData.meshPackets.keptSince;
+    const from=keptSince?Math.max(fromAsked,Date.parse(keptSince)):fromAsked;
+    const list=(scenario==='empty'?[]:packetDetails).filter(x=>Date.parse(x.packet.firstHeardAt)>=from&&Date.parse(x.packet.firstHeardAt)<toAsked&&(/_UNSPECIFIED$/.test(kind)||x.packet.kind===kind)&&(!selected||x.copies.some(c=>scope.has(c.radio.id))))
+     .sort((a,b)=>Date.parse(b.packet.firstHeardAt)-Date.parse(a.packet.firstHeardAt)||a.packet.hash.localeCompare(b.packet.hash));
+    // Partial: a page cut by the scan limit, short yet not the end. Follow nextBefore.
+    const most=Math.min(limit||100,500),count=scenario==='partial'?Math.min(most,2):most,more=offset+count<list.length;
+    return reply({from:stamp(from),to:stamp(toAsked),keptSince,packets:list.slice(offset,offset+count).map(x=>x.packet),truncated:more,nextBefore:more?String(offset+count):'',scanLimited:more&&count<most,scope:{kind:scope.kind,radiusKm:scope.radiusKm}});
+   }
+   // One packet. A hash nobody recorded and one that belongs to a packet addressed to one node answer alike.
+   const hash=path.slice('/api/v1/mesh/packets/'.length).toLowerCase(),at=q.has('at')?Date.parse(q.get('at')!):null;
+   const found=scenario==='empty'?undefined:packetDetails.find(x=>x.packet.hash===hash&&(at===null||(at>=Date.parse(x.packet.firstHeardAt)&&at<Date.parse(x.packet.firstHeardAt)+600000)));
+   return found?reply(found):error('no broadcast packet with that hash is on record',404);
+  }
   if(path==='/api/v1/mesh/telemetry'){
    const key=(q.get('node')??'').toLowerCase().replace(/^meshcore:/,'');if(!/^([a-f0-9]{2}){4,32}$/.test(key))return error('Invalid mesh key');
    if(scenario==='partial'&&key===fixtureNodes[2].publicKey)return unavailable();
    const to=q.get('to')??FIXTURE_NOW;const from=q.get('from')??new Date(Date.parse(to)-86400000).toISOString();if(!(Date.parse(from)<Date.parse(to)))return error('Invalid telemetry window');
-   const archive=telemetry[key];if(!archive||scenario==='empty')return reply({node:key,from,to,coverage:{from:null,to:null,samples:0},cadenceSeconds:null,reboots:[],samples:[],truncated:false});
+   const archive=telemetry[key];if(!archive||scenario==='empty')return reply({node:key,from,to,coverage:{from:null,to:null,samples:0},cadenceSeconds:null,reboots:[],samples:[],truncated:false,pushed:[],pushedTruncated:false});
    const samples=archive.samples.filter(x=>Date.parse(x.reading.reportedAt!)>=Date.parse(from)&&Date.parse(x.reading.reportedAt!)<Date.parse(to));
-   return reply({...archive,from,to,samples,reboots:archive.reboots.filter(x=>Date.parse(x)>=Date.parse(from)&&Date.parse(x)<Date.parse(to)),truncated:archive.truncated||scenario==='partial'});
+   // What the node sent by itself is beside the reads, never among them: coverage, cadence and reboots do not count it.
+   return reply({...archive,from,to,samples,reboots:archive.reboots.filter(x=>Date.parse(x)>=Date.parse(from)&&Date.parse(x)<Date.parse(to)),truncated:archive.truncated||scenario==='partial',pushed:archive.pushed.filter(x=>Date.parse(x.at)>=Date.parse(from)&&Date.parse(x.at)<Date.parse(to))});
   }
   if(path==='/api/v1/conditions')return reply(fixtureData.conditions);
   if(path==='/api/v1/cameras')return reply(fixtureData.cameras);
@@ -167,9 +286,13 @@ export function createFixtureFetch({scenario='normal'}: {scenario?:FixtureScenar
    if(!match[2])return reply(selected);
    if(match[2]==='summary'){
     const status=scenario==='unavailable'?'UNAVAILABLE':scenario==='stale'?'STALE':'OK';
+    // comms.meshHeard: the range of the shares of the place's gateway radios over the last 24 whole hours; null when none has a share (unknown, not zero).
+    const now=Date.parse(FIXTURE_NOW);
+    const heard=scenario==='unavailable'?undefined:deliveryAnswer(scenario,now-24*HOUR_MS,now,'WINDOW',selected,10).places[0].buckets.find(x=>x.receivers>0);
+    const meshHeard=heard?{best:heard.shareHeardBest,worst:heard.shareHeardWorst,receivers:heard.receivers,hoursCounted:heard.hoursCounted,hoursCompared:heard.hoursCompared,comparedWith:heard.otherReceivers,packetsCompared:heard.packetsCompared,asOf:stamp(heard.comparedThrough)}:null;
     return reply({...fixtureData.summary,place:selected.slug,placeId:selected.id,placeName:selected.name,mode:scenario==='empty'?'QUIET':'WATCH',generatedAt:FIXTURE_NOW,
       summary:{...fixtureData.summary.summary,activeEvacuations:scenario==='unavailable'?null:0,evacuationStatus:status,evacuationSourceUrl:'https://protect.genasys.com/',totalActive:scenario==='empty'?0:1,highestSeverity:scenario==='empty'?'INFO':'MODERATE',highestSeverityRank:scenario==='empty'?0:2},
-      domains:['fire','evacuation','weather','roads','seismic','power','burn','comms'].map(domain=>({domain,status,activeCount:scenario==='empty'?0:domain==='comms'?5:domain==='roads'?1:0,highestSeverity:domain==='roads'&&scenario!=='empty'?'MODERATE':'INFO',headlines:[]})),
+      domains:['fire','evacuation','weather','roads','seismic','power','burn','comms'].map(domain=>({domain,status,activeCount:scenario==='empty'?0:domain==='comms'?5:domain==='roads'?1:0,highestSeverity:domain==='roads'&&scenario!=='empty'?'MODERATE':'INFO',headlines:[],meshHeard:domain==='comms'?meshHeard:null})),
       sources:[{id:'meshcore',status,lastSuccessAt}]});
    }
    if(match[2].startsWith('map/')){

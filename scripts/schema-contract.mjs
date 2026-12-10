@@ -183,8 +183,14 @@ export function tolerateResponseEnums(doc, strict = STRICT_RESPONSE_ENUMS) {
 // v1RoadSegmentBeyond.seasonal and .severity (sierra-data #125), are sent by
 // production on every revision, old ones included (#127, sierra-data
 // 59b3249), so the list stays empty.
+//
+// 0.14.0 (2026-12-10): five new required properties (sierra-data #131):
+// v1MeshAdminTelemetry.how and .readAt, v1MeshTelemetryArchive.pushed and
+// .pushedTruncated, and v1SummaryDomain.meshHeard. Production (sierra-data
+// 2b80b88) sends all five, on stored revisions and archived samples too, so
+// the list stays empty.
 // ---------------------------------------------------------------------------
-/** `Component.property`; previous release: 0.12.0, sierra-data 1ce4019. */
+/** `Component.property`; previous release: 0.13.0, sierra-data 59b3249. */
 export const FIELDS_ADDED_SINCE_PREVIOUS_RELEASE = [];
 
 export function relaxAddedFields(doc, fields = FIELDS_ADDED_SINCE_PREVIOUS_RELEASE) {
