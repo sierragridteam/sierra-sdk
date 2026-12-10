@@ -266,6 +266,7 @@ export function createFixtureFetch({scenario='normal'}: {scenario?:FixtureScenar
    }
    // One packet. A hash nobody recorded and one that belongs to a packet addressed to one node answer alike.
    const hash=path.slice('/api/v1/mesh/packets/'.length).toLowerCase(),at=q.has('at')?Date.parse(q.get('at')!):null;
+   if(Number.isNaN(at))return error(`at: not an RFC 3339 time: ${JSON.stringify(q.get('at'))}`);
    const found=scenario==='empty'?undefined:packetDetails.find(x=>x.packet.hash===hash&&(at===null||(at>=Date.parse(x.packet.firstHeardAt)&&at<Date.parse(x.packet.firstHeardAt)+600000)));
    return found?reply(found):error('no broadcast packet with that hash is on record',404);
   }

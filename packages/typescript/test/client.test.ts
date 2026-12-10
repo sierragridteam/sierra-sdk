@@ -395,8 +395,15 @@ test('getMeshDelivery: radio checks give a share only on enough known outcomes a
  const few=pair(SUMMIT,OUTSIDE);assert(few.heard+few.missed<minReachChecks);assert.equal(few.unknown,3);assert.equal(few.shareDelivered,null,'unknown outcomes are not misses');assert.equal(few.medianHops,null);assert.equal(few.medianDelayMs,null);
  const never=pair(OUTSIDE,SUMMIT);assert.equal(never.senderEvidence,'EVIDENCE_NEVER');assert.equal(never.missed,3);assert.equal(never.shareDelivered,null,'never 0% for a sender no radio ever recorded');
  // With a place, a pair is listed when either radio is in scope, and says which.
+ // One row per ordered pair of listed radios whose sender sent a check; a radio that was not listening is all unknown, never missed.
+ assert.deepEqual(reach.map(x=>[x.sender,x.receiver]),[[SUMMIT,VALLEY],[SUMMIT,PINE],[SUMMIT,OUTSIDE],[OUTSIDE,SUMMIT],[OUTSIDE,VALLEY],[OUTSIDE,PINE]]);
+ for(const row of reach){assert.equal(row.checks,row.heard+row.missed+row.unknown);assert.equal(row.checks,row.sender===SUMMIT?4:3,'every receiver is measured against the same checks');}
+ for(const row of reach.filter(x=>x.receiver===PINE)){assert.equal(row.unknown,row.checks);assert.equal(row.missed,0);assert.equal(row.shareDelivered,null);}
+ assert.equal(pair(OUTSIDE,VALLEY).shareDelivered,null,'EVIDENCE_NEVER is a property of the sender: null on each of its rows');
  const scoped=(await api.getMeshDelivery({place:'ebbetts-pass'})).data.reach;
- assert.equal(scoped.length,3);assert.deepEqual(scoped.map(x=>[x.senderInScope,x.receiverInScope]),[[true,true],[true,false],[false,true]]);
+ assert.equal(scoped.length,6);assert.deepEqual(scoped.map(x=>[x.senderInScope,x.receiverInScope]),[[true,true],[true,true],[true,false],[false,true],[false,true],[false,true]]);
+ // A town whose radius holds neither sender still lists the pairs that end at one of its radios.
+ assert.deepEqual((await api.getMeshDelivery({place:'arnold'})).data.reach.map(x=>[x.sender,x.receiver,x.senderInScope,x.receiverInScope]),[[SUMMIT,VALLEY,false,true],[SUMMIT,PINE,false,true],[OUTSIDE,VALLEY,false,true],[OUTSIDE,PINE,false,true]]);
 });
 test('getMeshDelivery: nothing reporting, a record that is behind, a cut answer and an outage are four different answers',async()=>{
  const at=(scenario:'empty'|'stale'|'partial'|'unavailable')=>createSierraClient({fetch:createFixtureFetch({scenario})});
@@ -475,6 +482,9 @@ test('getMeshPacket: who received it, who was listening and did not, and who can
  // A hash nobody recorded, and a time that is not this packet's, are the API's 404; the hash is encoded into the path.
  const notFound=(e:unknown)=>e instanceof SierraApiError&&e.status===404&&e.codeName==='NOT_FOUND';
  await assert.rejects(api.getMeshPacket('0'.repeat(16)),notFound);await assert.rejects(api.getMeshPacket('b2'.repeat(8),{at:'2026-11-07T10:31:00Z'}),notFound);
+ // An `at` that is not a time is a bad request, not an unknown packet.
+ const bad=await createFixtureFetch()('https://fixture.test/api/v1/mesh/packets/'+'a1'.repeat(8)+'?at=yesterday');
+ assert.equal(bad.status,400);assert.equal((await bad.json()).codeName,'INVALID_ARGUMENT');
  await assert.rejects(api.getMeshPacket('a/b?c'),notFound);assert.equal(urls.at(-1)!.pathname,'/api/v1/mesh/packets/a%2Fb%3Fc');
  await assert.rejects(createSierraClient({fetch:createFixtureFetch({scenario:'unavailable'})}).getMeshPacket('a1'.repeat(8)),e=>e instanceof SierraApiError&&e.status===503);
 });
