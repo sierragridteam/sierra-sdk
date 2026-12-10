@@ -64,6 +64,12 @@ export function createSierraClient(config: ClientOptions = {}) {
     /** A route between two sets of mesh nodes over the observed relay links: `from` and `to` are full public keys, comma-separated. `found: false` means no observed chain of links, never "no path". */
     getMeshPath: (query: NonNullable<T.GetMeshPathData['query']>, options: RequestOptions = {}) => request(`/api/v1/mesh/path`, schemas.zGetMeshPathResponse, query, options),
     getMeshTelemetry: (query: NonNullable<T.GridServiceGetMeshTelemetryData['query']>, options: RequestOptions = {}) => request(`/api/v1/mesh/telemetry`, schemas.zGridServiceGetMeshTelemetryResponse, query, options),
+    /** What SIERRA's gateway radios heard over a window: each radio's share of what the others heard (`shareHeard`), per place the best and worst, the network's packet counts, radio checks between pairs (`reach`). These are packets, not messages. A `null` share is unknown, never 0: a radio that was not listening has no bucket. */
+    getMeshDelivery: (query: NonNullable<T.GridServiceGetMeshDeliveryData['query']> = {}, options: RequestOptions = {}) => request(`/api/v1/mesh/delivery`, schemas.zGridServiceGetMeshDeliveryResponse, query, options),
+    /** Broadcast packets the gateway radios recorded, newest first. Not `paginate`: while `truncated`, pass `nextBefore` back as `before` with the same other parameters; a page can be short or empty (`scanLimited`) and still not the last. */
+    listMeshPackets: (query: NonNullable<T.GridServiceListMeshPacketsData['query']> = {}, options: RequestOptions = {}) => request(`/api/v1/mesh/packets`, schemas.zGridServiceListMeshPacketsResponse, query, options),
+    /** One broadcast packet and each gateway radio's record of it. `notHeard` radios were listening and did not receive it; `unknown` ones cannot be said either way and are never a miss. A hash not on record is a 404 (`SierraApiError`). */
+    getMeshPacket: (hash: string, query: NonNullable<T.GridServiceGetMeshPacketData['query']> = {}, options: RequestOptions = {}) => request(`/api/v1/mesh/packets/${encodeURIComponent(hash)}`, schemas.zGridServiceGetMeshPacketResponse, query, options),
     /** The finder: the best few matches of each kind for a name or text. Not paged; use listEvents({q}) for every match. */
     search: (query: SearchQuery, options: RequestOptions = {}) => request(`/api/v1/search`, schemas.zGridServiceSearchResponse, query, options),
     listHistory: (query: HistoryQuery, options: RequestOptions = {}) => {

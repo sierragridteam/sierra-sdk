@@ -4,8 +4,8 @@ import * as z from 'zod';
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client/index.js';
 import { client } from './client.gen.js';
-import type { GetMapLayerData, GetMapLayerErrors, GetMapLayerResponses, GetMeshPathData, GetMeshPathErrors, GetMeshPathResponses, GridServiceGetConditionsData, GridServiceGetConditionsErrors, GridServiceGetConditionsResponses, GridServiceGetEventData, GridServiceGetEventErrors, GridServiceGetEventHistoryData, GridServiceGetEventHistoryErrors, GridServiceGetEventHistoryResponses, GridServiceGetEventResponses, GridServiceGetEventSamplesData, GridServiceGetEventSamplesErrors, GridServiceGetEventSamplesResponses, GridServiceGetEventTimelineData, GridServiceGetEventTimelineErrors, GridServiceGetEventTimelineResponses, GridServiceGetMeshTelemetryData, GridServiceGetMeshTelemetryErrors, GridServiceGetMeshTelemetryResponses, GridServiceGetPlaceData, GridServiceGetPlaceErrors, GridServiceGetPlaceResponses, GridServiceGetPlaceSummaryData, GridServiceGetPlaceSummaryErrors, GridServiceGetPlaceSummaryResponses, GridServiceGetRoadHistoryData, GridServiceGetRoadHistoryErrors, GridServiceGetRoadHistoryResponses, GridServiceGetStatsData, GridServiceGetStatsErrors, GridServiceGetStatsResponses, GridServiceListCamerasData, GridServiceListCamerasErrors, GridServiceListCamerasResponses, GridServiceListEventsData, GridServiceListEventsErrors, GridServiceListEventsResponses, GridServiceListHistoryData, GridServiceListHistoryErrors, GridServiceListHistoryResponses, GridServiceListPlacesData, GridServiceListPlacesErrors, GridServiceListPlacesResponses, GridServiceListRelatedEventsData, GridServiceListRelatedEventsErrors, GridServiceListRelatedEventsResponses, GridServiceListScannersData, GridServiceListScannersErrors, GridServiceListScannersResponses, GridServiceListSourcesData, GridServiceListSourcesErrors, GridServiceListSourcesResponses, GridServiceResolvePlaceData, GridServiceResolvePlaceErrors, GridServiceResolvePlaceResponses, GridServiceSearchData, GridServiceSearchErrors, GridServiceSearchResponses, ListMeshLinksData, ListMeshLinksErrors, ListMeshLinksResponses } from './types.gen.js';
-import { zGetMapLayerHeaders, zGetMapLayerPath, zGetMapLayerQuery, zGetMapLayerResponse, zGetMeshPathHeaders, zGetMeshPathQuery, zGetMeshPathResponse, zGridServiceGetConditionsQuery, zGridServiceGetConditionsResponse, zGridServiceGetEventHistoryPath, zGridServiceGetEventHistoryQuery, zGridServiceGetEventHistoryResponse, zGridServiceGetEventPath, zGridServiceGetEventQuery, zGridServiceGetEventResponse, zGridServiceGetEventSamplesPath, zGridServiceGetEventSamplesQuery, zGridServiceGetEventSamplesResponse, zGridServiceGetEventTimelinePath, zGridServiceGetEventTimelineResponse, zGridServiceGetMeshTelemetryQuery, zGridServiceGetMeshTelemetryResponse, zGridServiceGetPlacePath, zGridServiceGetPlaceQuery, zGridServiceGetPlaceResponse, zGridServiceGetPlaceSummaryPath, zGridServiceGetPlaceSummaryResponse, zGridServiceGetRoadHistoryPath, zGridServiceGetRoadHistoryQuery, zGridServiceGetRoadHistoryResponse, zGridServiceGetStatsQuery, zGridServiceGetStatsResponse, zGridServiceListCamerasQuery, zGridServiceListCamerasResponse, zGridServiceListEventsQuery, zGridServiceListEventsResponse, zGridServiceListHistoryQuery, zGridServiceListHistoryResponse, zGridServiceListPlacesQuery, zGridServiceListPlacesResponse, zGridServiceListRelatedEventsPath, zGridServiceListRelatedEventsResponse, zGridServiceListScannersQuery, zGridServiceListScannersResponse, zGridServiceListSourcesResponse, zGridServiceResolvePlaceQuery, zGridServiceResolvePlaceResponse, zGridServiceSearchQuery, zGridServiceSearchResponse, zListMeshLinksHeaders, zListMeshLinksQuery, zListMeshLinksResponse } from './zod.gen.js';
+import type { GetMapLayerData, GetMapLayerErrors, GetMapLayerResponses, GetMeshPathData, GetMeshPathErrors, GetMeshPathResponses, GridServiceGetConditionsData, GridServiceGetConditionsErrors, GridServiceGetConditionsResponses, GridServiceGetEventData, GridServiceGetEventErrors, GridServiceGetEventHistoryData, GridServiceGetEventHistoryErrors, GridServiceGetEventHistoryResponses, GridServiceGetEventResponses, GridServiceGetEventSamplesData, GridServiceGetEventSamplesErrors, GridServiceGetEventSamplesResponses, GridServiceGetEventTimelineData, GridServiceGetEventTimelineErrors, GridServiceGetEventTimelineResponses, GridServiceGetMeshDeliveryData, GridServiceGetMeshDeliveryErrors, GridServiceGetMeshDeliveryResponses, GridServiceGetMeshPacketData, GridServiceGetMeshPacketErrors, GridServiceGetMeshPacketResponses, GridServiceGetMeshTelemetryData, GridServiceGetMeshTelemetryErrors, GridServiceGetMeshTelemetryResponses, GridServiceGetPlaceData, GridServiceGetPlaceErrors, GridServiceGetPlaceResponses, GridServiceGetPlaceSummaryData, GridServiceGetPlaceSummaryErrors, GridServiceGetPlaceSummaryResponses, GridServiceGetRoadHistoryData, GridServiceGetRoadHistoryErrors, GridServiceGetRoadHistoryResponses, GridServiceGetStatsData, GridServiceGetStatsErrors, GridServiceGetStatsResponses, GridServiceListCamerasData, GridServiceListCamerasErrors, GridServiceListCamerasResponses, GridServiceListEventsData, GridServiceListEventsErrors, GridServiceListEventsResponses, GridServiceListHistoryData, GridServiceListHistoryErrors, GridServiceListHistoryResponses, GridServiceListMeshPacketsData, GridServiceListMeshPacketsErrors, GridServiceListMeshPacketsResponses, GridServiceListPlacesData, GridServiceListPlacesErrors, GridServiceListPlacesResponses, GridServiceListRelatedEventsData, GridServiceListRelatedEventsErrors, GridServiceListRelatedEventsResponses, GridServiceListScannersData, GridServiceListScannersErrors, GridServiceListScannersResponses, GridServiceListSourcesData, GridServiceListSourcesErrors, GridServiceListSourcesResponses, GridServiceResolvePlaceData, GridServiceResolvePlaceErrors, GridServiceResolvePlaceResponses, GridServiceSearchData, GridServiceSearchErrors, GridServiceSearchResponses, ListMeshLinksData, ListMeshLinksErrors, ListMeshLinksResponses } from './types.gen.js';
+import { zGetMapLayerHeaders, zGetMapLayerPath, zGetMapLayerQuery, zGetMapLayerResponse, zGetMeshPathHeaders, zGetMeshPathQuery, zGetMeshPathResponse, zGridServiceGetConditionsQuery, zGridServiceGetConditionsResponse, zGridServiceGetEventHistoryPath, zGridServiceGetEventHistoryQuery, zGridServiceGetEventHistoryResponse, zGridServiceGetEventPath, zGridServiceGetEventQuery, zGridServiceGetEventResponse, zGridServiceGetEventSamplesPath, zGridServiceGetEventSamplesQuery, zGridServiceGetEventSamplesResponse, zGridServiceGetEventTimelinePath, zGridServiceGetEventTimelineResponse, zGridServiceGetMeshDeliveryQuery, zGridServiceGetMeshDeliveryResponse, zGridServiceGetMeshPacketPath, zGridServiceGetMeshPacketQuery, zGridServiceGetMeshPacketResponse, zGridServiceGetMeshTelemetryQuery, zGridServiceGetMeshTelemetryResponse, zGridServiceGetPlacePath, zGridServiceGetPlaceQuery, zGridServiceGetPlaceResponse, zGridServiceGetPlaceSummaryPath, zGridServiceGetPlaceSummaryResponse, zGridServiceGetRoadHistoryPath, zGridServiceGetRoadHistoryQuery, zGridServiceGetRoadHistoryResponse, zGridServiceGetStatsQuery, zGridServiceGetStatsResponse, zGridServiceListCamerasQuery, zGridServiceListCamerasResponse, zGridServiceListEventsQuery, zGridServiceListEventsResponse, zGridServiceListHistoryQuery, zGridServiceListHistoryResponse, zGridServiceListMeshPacketsQuery, zGridServiceListMeshPacketsResponse, zGridServiceListPlacesQuery, zGridServiceListPlacesResponse, zGridServiceListRelatedEventsPath, zGridServiceListRelatedEventsResponse, zGridServiceListScannersQuery, zGridServiceListScannersResponse, zGridServiceListSourcesResponse, zGridServiceResolvePlaceQuery, zGridServiceResolvePlaceResponse, zGridServiceSearchQuery, zGridServiceSearchResponse, zListMeshLinksHeaders, zListMeshLinksQuery, zListMeshLinksResponse } from './zod.gen.js';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -169,19 +169,24 @@ export const gridServiceGetEventHistory = <ThrowOnError extends boolean = false>
  * `road-chains`, HIGH): the road lists each stretch it is under, and the
  * stretch lists the roads it is on.
  *
- * Mesh nodes relate differently, by structure, not by situation: along the
- * reads an operator-run monitor states (`mesh.telemetry.readVia`), whatever
- * the nodes' status. A gateway (a companion radio a monitor listens through)
- * lists the repeaters read through it and they list it
- * (`mesh-monitor-gateway`); repeaters read through the same gateway, and
- * gateways that read the same repeater, list each other
- * (`mesh-monitor-peer`). Nothing is followed further, so parts of the mesh
- * that share no gateway and no repeater share no relations, even under one
- * monitor. The nodes of a monitor that states no gateways (it reads them
- * all from one place; `mesh.telemetry.admin.reporterId`) are each other's
- * `mesh-monitor-peer`. A node no monitor reads has none, and
- * a mesh node is never related to a fire, outage or road report. For radio
- * links between nodes use `GET /api/v1/mesh/links`. Computed
+ * Mesh nodes relate differently, by structure, not by situation, whatever
+ * the nodes' status, and in two ways. Neighbors (`mesh-neighbor`, MEDIUM):
+ * a node lists every node the Grid observed a link with in the last 72
+ * hours, the most observed link first, and the reason states how many
+ * packets the link carried and on how many days. A link is one radio hop:
+ * an advert's path named the two nodes one right after the other. These are
+ * the links of `GET /api/v1/mesh/links?node=` (default window), which also
+ * gives each link's times; a link to a node with no stored event is not
+ * listed. Monitor reads (`mesh.telemetry.readVia`): a gateway (a companion
+ * radio an operator-run monitor listens through) lists the repeaters read
+ * through it and they list it (`mesh-monitor-gateway`, MEDIUM, listed
+ * before the neighbors; a gateway that is also a neighbor is one entry
+ * whose reason says both). Gateways that read the same repeater list each
+ * other (`mesh-monitor-peer`, CONTEXT), as do the nodes of a monitor that
+ * states no gateways (it reads them all from one place;
+ * `mesh.telemetry.admin.reporterId`). Two repeaters that only share a
+ * gateway are not related: sharing a listener says nothing about the two.
+ * A mesh node is never related to a fire, outage or road report. Computed
  * at read time from the stored events (every status), so rules can change
  * without a migration. Related events carry no shapes (as
  * `geometryFormat=NONE`); fetch one for its geometry.
@@ -304,6 +309,87 @@ export const gridServiceListHistory = <ThrowOnError extends boolean = false>(opt
 });
 
 /**
+ * How much of what the mesh's other gateway radios hear each one hears.
+ *
+ * Gateway radios record every packet they receive while nobody is using
+ * the gateway: which packet, how it travelled and how strong it was, never
+ * its content. Most of these packets are adverts and other routine
+ * traffic, not chat messages: every figure here counts packets.
+ *
+ * The SHARE HEARD of a radio is measured against the other receivers, and
+ * only while it was listening: of the distinct flooded packets that some
+ * OTHER receiver heard while this one was listening (`otherPackets`), the
+ * part this one heard too (`sharedPackets`). A radio that listened for
+ * part of an hour is not measured against the whole hour. It is relative
+ * to what the receivers hear between them, not to what was sent: a packet
+ * none of them heard is in no count.
+ *
+ * A share is of what OTHER receivers heard, so a low one with few others
+ * (`otherReceivers`, `comparedWith`) can mean they hear traffic this
+ * radio is not placed to hear, not that it is at fault.
+ *
+ * **Unknown is never zero.** A receiver that was not listening has no
+ * bucket for that time, and a bucket's presence shows the radio was
+ * listening in it. `shareHeard` is `null` when the other receivers heard
+ * fewer than `minComparedPackets` packets while it listened, which
+ * includes a radio that listened alone: with too little to compare it
+ * with, how well it hears is unknown, not perfect. A share of 0 is a
+ * radio that listened and heard none of what the others heard meanwhile.
+ * `otherReceivers` says how many it was compared with, `hoursCompared` in
+ * how many hours.
+ *
+ * The `minComparedPackets` minimum applies to each bucket by itself. On a
+ * quiet mesh an hourly series can therefore be all `null` while the day,
+ * or the whole window, has a share. To combine buckets yourself, sum
+ * their `sharedPackets` and their `otherPackets` and divide; do not
+ * average the shares.
+ *
+ * A place has no single share. Its receivers are not added up (two radios
+ * hear overlapping packets): `places` gives the best and the worst of
+ * them, how many there were and what they were compared with.
+ *
+ * `activity` is what all receivers heard together, network-wide, whatever
+ * `place` is. Direct text packets are counted only: nothing here says who
+ * sent one or to whom. Whether a packet started in SIERRA's area or passed
+ * through is not published.
+ *
+ * `reach` is the one figure here about what was SENT: radio checks, short
+ * test messages a gateway radio sends a few times a day, and whether each
+ * other gateway radio received them. It is empty until checks are turned
+ * on. A check is one message on one path at one moment, and there are few
+ * a day: see `MeshDeliveryReach` before reading a missed check as a
+ * broken link. Nothing else says whether a message sent from one place
+ * reaches another.
+ *
+ * `bucket` takes the enum's name in upper case (`HOUR`, `DAY`, `WINDOW`)
+ * or its number (1, 2, 3); lower case is refused.
+ *
+ * Whole hours only. The hour in progress is never in an answer, and
+ * neither is an hour the hourly figures have not been computed past
+ * (`stream.rolledUpThrough`): a record that is behind reads as hours
+ * missing, never as hours in which little was heard. `from` and `to` in
+ * the answer are the bounds it covers.
+ *
+ * Who is counted: every receiver that reported, including one whose
+ * operator retired it or that the Grid holds no mesh node for. Such a
+ * radio is never LISTED, but what it heard is in `activity` and in the
+ * others' `otherPackets`. A radio whose operator asks for its record to be
+ * forgotten leaves the counts of the last few days, which are recomputed
+ * without it; older hours are frozen and keep what it contributed to the
+ * others' figures, with nothing that identifies it.
+ */
+export const gridServiceGetMeshDelivery = <ThrowOnError extends boolean = false>(options?: Options<GridServiceGetMeshDeliveryData, ThrowOnError>): RequestResult<GridServiceGetMeshDeliveryResponses, GridServiceGetMeshDeliveryErrors, ThrowOnError> => (options?.client ?? client).get<GridServiceGetMeshDeliveryResponses, GridServiceGetMeshDeliveryErrors, ThrowOnError>({
+    requestValidator: async (data) => await z.object({
+        body: z.never().optional(),
+        path: z.never().optional(),
+        query: zGridServiceGetMeshDeliveryQuery.optional()
+    }).parseAsync(data),
+    responseValidator: async (data) => await zGridServiceGetMeshDeliveryResponse.parseAsync(data),
+    url: '/api/v1/mesh/delivery',
+    ...options
+});
+
+/**
  * The MeshCore relay topology, as an edge list
  *
  * Every undirected relay link observed within `window`, mesh-wide (not
@@ -339,6 +425,99 @@ export const listMeshLinks = <ThrowOnError extends boolean = false>(options?: Op
     }).parseAsync(data),
     responseValidator: async (data) => await zListMeshLinksResponse.parseAsync(data),
     url: '/api/v1/mesh/links',
+    ...options
+});
+
+/**
+ * ListMeshPackets lists single packets SIERRA's gateway radios recorded,
+ * newest first: a diagnostic for seeing how far one broadcast went. Follow
+ * a `hash` to `GET /api/v1/mesh/packets/{hash}` for each radio's copy.
+ *
+ * Only broadcasts are listed: adverts and channel packets. **A packet
+ * addressed to one node is never listed here or returned by hash**: a
+ * direct message, a request or its response, an acknowledgement, a
+ * returned path, a trace. Those are counted in
+ * `GET /api/v1/mesh/delivery` and nowhere shown one by one.
+ *
+ * What an entry is: a packet's header as a radio in range receives it
+ * (its hash, kind and route), when the first gateway radio recorded it
+ * and how many did. Never its content, and never who sent it: the Grid
+ * does not hold either. A channel packet's text is encrypted to the
+ * channel and is not stored.
+ *
+ * This reads the raw record, which is kept about 7 days
+ * (`keptSince` says from when), not the hourly figures: `from` is moved
+ * up to `keptSince`, and the newest entries can still gain receivers as
+ * late records arrive. A packet is the copies of one hash recorded from
+ * the first up to 10 minutes after it (the bound `reach` uses for a radio
+ * check being heard); the same hash heard again after that is another
+ * entry. A radio check is one entry: the copies from 2 seconds before its
+ * send to 10 minutes after, without the sending radio's own. So a
+ * broadcast sent again with the SAME hash within 10 minutes (a retry the
+ * firmware does not re-stamp) reads as one packet with late copies, not
+ * as two.
+ *
+ * Paging: when `truncated`, pass `nextBefore` back as `before` with the
+ * same other parameters. One request reads a bounded number of records,
+ * so a page can hold fewer than `limit` entries, or none, and still be
+ * `truncated` (`scanLimited` says so): keep following `nextBefore`.
+ *
+ * Only listed radios count (as on `GET /api/v1/mesh/delivery`: a mesh
+ * node the Grid holds, not retired, not asked to be left out), and a
+ * packet only such radios did not record is not listed.
+ */
+export const gridServiceListMeshPackets = <ThrowOnError extends boolean = false>(options?: Options<GridServiceListMeshPacketsData, ThrowOnError>): RequestResult<GridServiceListMeshPacketsResponses, GridServiceListMeshPacketsErrors, ThrowOnError> => (options?.client ?? client).get<GridServiceListMeshPacketsResponses, GridServiceListMeshPacketsErrors, ThrowOnError>({
+    requestValidator: async (data) => await z.object({
+        body: z.never().optional(),
+        path: z.never().optional(),
+        query: zGridServiceListMeshPacketsQuery.optional()
+    }).parseAsync(data),
+    responseValidator: async (data) => await zGridServiceListMeshPacketsResponse.parseAsync(data),
+    url: '/api/v1/mesh/packets',
+    ...options
+});
+
+/**
+ * GetMeshPacket returns one broadcast packet and what each gateway radio
+ * recorded of it: which radios received it, over how many hops and along
+ * which path, which were listening and did not, and for which nothing can
+ * be said.
+ *
+ * `copies` is one entry per radio that received it, at any time in the
+ * 10 minutes from the first copy: a copy that arrives minutes later,
+ * through a slow repeater, is the packet arriving `late`, not another
+ * packet and not a miss. `notHeard` are radios with no copy in those 10
+ * minutes whose record covers the minute from the first copy whole: they
+ * were listening and did not receive it. That is the rule `reach` applies
+ * to a radio check, with the same bounds. `unknown` are radios that were
+ * not listening then, or whose record of that minute is incomplete:
+ * **never read `unknown` as missed**.
+ *
+ * A `path` lists the repeaters a copy came through, first repeater first,
+ * each as the key prefix the packet carries (1 to 3 bytes). A prefix is
+ * named as a node only when exactly one known repeater carries it and it
+ * is at least 2 bytes; otherwise `candidates` says how many known nodes
+ * share it, counted over the mesh nodes `GET /api/v1/events?layer=MESH`
+ * serves. A name is an inference: a repeater the Grid has never
+ * catalogued, or has retired, can share a prefix with one it lists.
+ * `links` are the hops
+ * those paths show, for drawing which nodes passed the packet to which.
+ *
+ * **The sender is not known and is never guessed.** A path starts at the
+ * first repeater, not at the radio that sent the packet, and a copy with
+ * no hops was heard straight from a sender the record does not name.
+ *
+ * The answer for a hash that is not on record, and for one that belongs
+ * to a packet addressed to one node, is the same `404`.
+ */
+export const gridServiceGetMeshPacket = <ThrowOnError extends boolean = false>(options: Options<GridServiceGetMeshPacketData, ThrowOnError>): RequestResult<GridServiceGetMeshPacketResponses, GridServiceGetMeshPacketErrors, ThrowOnError> => (options.client ?? client).get<GridServiceGetMeshPacketResponses, GridServiceGetMeshPacketErrors, ThrowOnError>({
+    requestValidator: async (data) => await z.object({
+        body: z.never().optional(),
+        path: zGridServiceGetMeshPacketPath,
+        query: zGridServiceGetMeshPacketQuery.optional()
+    }).parseAsync(data),
+    responseValidator: async (data) => await zGridServiceGetMeshPacketResponse.parseAsync(data),
+    url: '/api/v1/mesh/packets/{hash}',
     ...options
 });
 

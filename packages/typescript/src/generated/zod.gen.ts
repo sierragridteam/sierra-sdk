@@ -176,27 +176,6 @@ export const zMapIncidentProps = z.object({
 });
 
 /**
- * The last sample an operator monitor read off the node itself. Gauges the device did not report are absent, never 0.
- */
-export const zMapMeshAdminProps = z.object({
-    airtimeMs: z.int().optional(),
-    batteryPercent: z.number().optional(),
-    batteryPercentSource: z.string().optional(),
-    batteryVolts: z.number().optional(),
-    lastSuccessAt: z.iso.datetime({ offset: true }).optional(),
-    noiseFloorDbm: z.int().optional(),
-    packetsReceived: z.int().optional(),
-    packetsSent: z.int().optional(),
-    recvErrors: z.int().optional(),
-    reportedAt: z.iso.datetime({ offset: true }).optional(),
-    reporterId: z.string(),
-    rxAirtimeMs: z.int().optional(),
-    temperatureC: z.number().optional(),
-    txQueueLen: z.int().optional(),
-    uptimeSeconds: z.int().optional()
-});
-
-/**
  * mesh_link edge block - one undirected relay link between two located nodes. Weight by `daysActive`/`observations`, fade by `lastSeen`.
  */
 export const zMapMeshLinkProps = z.object({
@@ -235,6 +214,107 @@ export const zMapWildfireProps = z.object({
     containment: z.int().gte(0).lte(100),
     county: z.string().optional(),
     hasPerimeter: z.boolean()
+});
+
+/**
+ * `mesh.check` (schema_version 1): the radio checks the mesh relay
+ * sent (no other reporter is granted the stream). A check is a short
+ * test message a gateway's radio transmitted on a hashtag channel;
+ * the report says that it went out, when, and the packet's hash, so
+ * that the Grid can look for it in what the other gateway radios
+ * recorded (`mesh.heard`). The message's text is not part of the
+ * report. The sender is its radio's public key; no gateway is named.
+ *
+ * Storing is idempotent on `id`: a check sent again stores nothing
+ * new and the first copy stands, so a retry is always safe. Two
+ * things are not taken, are named in `warnings` and are not counted
+ * in `accepted`: an `id` already used by a check of another sender
+ * or hash, and a packet (`sender`, `hash`, `sent_at`) already held
+ * under another `id`. Make ids of 64 random bits. A check
+ * with something wrong (an id, key or hash that is not hex, a
+ * `sent_at` in the future or older than the heard record is kept) is
+ * skipped with a warning and the rest are stored; a well-formed
+ * report is answered `202` even when every check was skipped. A
+ * `400` is the envelope or the server. More than 200 checks is a
+ * `413`. When the report could not be stored the answer is `503`
+ * with `Retry-After`: keep it and send it again. The results are
+ * published as `reach` on `GET /api/v1/mesh/delivery`.
+ *
+ */
+export const zMeshCheckReport = z.object({
+    checks: z.array(z.object({
+        channel: z.string(),
+        hash: z.string(),
+        id: z.string(),
+        sender: z.string(),
+        sent_at: z.int()
+    })).max(200),
+    generated_at: z.iso.datetime({ offset: true }).optional(),
+    schema_version: z.literal(1)
+});
+
+export const zMeshHeardPacket = z.object({
+    at: z.int(),
+    channel: z.string().regex(/^[0-9a-fA-F]{2}$/).optional(),
+    hash: z.string().regex(/^[0-9a-fA-F]{16}$/),
+    hash_size: z.int().gte(0).lte(3).optional(),
+    hops: z.int().gte(0).lte(64).optional(),
+    idx: z.int().gte(0).lte(4095),
+    kind: z.int().gte(0).lte(15),
+    path: z.string().optional(),
+    route: z.int().gte(0).lte(3),
+    rssi: z.int(),
+    scoped: z.boolean().optional(),
+    snr: z.number()
+});
+
+export const zMeshHeardMessage = z.object({
+    boot: z.string().max(64).regex(/^[A-Za-z0-9._-]+$/),
+    from: z.int(),
+    lost: z.int().gte(0).optional(),
+    packets: z.array(zMeshHeardPacket).max(64).optional(),
+    receiver: z.string().regex(/^[0-9a-fA-F]{64}$/),
+    seq: z.int().gte(1),
+    to: z.int()
+});
+
+/**
+ * `mesh.heard` (schema_version 1): what gateway radios received while
+ * they listened, from the mesh relay (no other reporter is granted the
+ * stream). A record says which packet a radio received, how it
+ * travelled and how strong it was. It never carries a packet's payload:
+ * no text, and for a direct message no sender or recipient. A receiver
+ * is its radio's public key; no gateway is named.
+ *
+ * Each message is one stretch of listening by one radio. A stretch with
+ * no packets means it listened and heard nothing; time no message
+ * covers means it was not listening, which is unknown and not zero.
+ * `(receiver, boot, seq)` names a message and `idx` a record in it:
+ * sending either again stores nothing new, so a retry is always safe.
+ * A bad message or record is skipped with a warning and the rest are
+ * stored (a skipped record is added to its message's `lost`). A
+ * report is never refused because of a message in it: a well-formed
+ * report is answered `202` even when every message was skipped
+ * (`accepted: 0`, the warnings say why), and that answer settles
+ * every message it carried. So a `400` always means the envelope or
+ * the server (malformed JSON, `schema_version`, the stream not
+ * enabled): keep the report, it is not a message's fault.
+ * At most 200 messages and 2,400 records a report, 64 records a
+ * message, and a server may allow fewer messages; a report over a
+ * limit is refused whole with `413`, like a body that is too large:
+ * send it again in smaller reports. This stream's rate
+ * limit is one accepted report per 5 seconds, or the reporter's
+ * minimum interval if that is shorter.
+ * Records are staged durably; `GET /api/v1/mesh/delivery` publishes
+ * hourly figures computed from them, never the records.
+ * When the report could not be stored the answer is `503` with
+ * `Retry-After`: keep it and send it again.
+ *
+ */
+export const zMeshHeardReport = z.object({
+    generated_at: z.iso.datetime({ offset: true }).optional(),
+    messages: z.array(zMeshHeardMessage).min(1).max(200),
+    schema_version: z.literal(1)
 });
 
 /**
@@ -285,6 +365,7 @@ export const zMeshRepeaterReading = z.object({
     direct_dups: z.int().nullish(),
     flood_dups: z.int().nullish(),
     full_evts: z.int().nullish(),
+    how: z.enum(['push', 'alive']).optional(),
     humidity: z.number().nullish(),
     id: z.string().regex(/^[0-9a-fA-F]{8,64}$/),
     last_attempt: z.int().nullish(),
@@ -297,6 +378,13 @@ export const zMeshRepeaterReading = z.object({
     noise_floor_dbm: z.int().nullish(),
     online: z.boolean().nullish(),
     pressure: z.number().nullish(),
+    pushes: z.array(z.object({
+        at: z.int(),
+        battery_voltage: z.number().nullish(),
+        temperature_c: z.number().nullish()
+    })).optional(),
+    read_at: z.int().nullish(),
+    read_via: z.array(z.string()).optional(),
     recv_direct: z.int().nullish(),
     recv_errors: z.int().nullish(),
     recv_flood: z.int().nullish(),
@@ -305,7 +393,8 @@ export const zMeshRepeaterReading = z.object({
     sent_flood: z.int().nullish(),
     temperature_c: z.number().nullish(),
     tx_queue_len: z.int().nullish(),
-    uptime_s: z.int().nullish()
+    uptime_s: z.int().nullish(),
+    via: z.string().optional()
 });
 
 /**
@@ -498,6 +587,187 @@ export const zV1Geometry = z.object({
 });
 
 /**
+ * MeshDeliveryBucket is one receiver's counts over one bucket: sums over the
+ * hours it has on record there. How long it listened and what kinds of
+ * packet it heard are not published per radio.
+ */
+export const zV1MeshDeliveryBucket = z.object({
+    distinctPackets: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    floodPackets: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    hours: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    hoursCompared: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    hoursCounted: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    lost: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    otherPackets: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    otherReceivers: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    packets: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    shareHeard: z.number().nullable(),
+    sharedPackets: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    start: z.iso.datetime({ offset: true })
+});
+
+/**
+ * MeshDeliveryOriginCounts counts distinct flooded packets by where each
+ * came in. A packet is the copies of it that receivers recorded within 60
+ * seconds; from those copies it is `firstHand` when any has no hops;
+ * otherwise it is classed by the first repeater on the earliest copy whose
+ * first repeater can be named, unless another receiver's copy within 2
+ * seconds names a repeater of the other class (then `unknown`: the clocks
+ * cannot say which came first); `unknown` when none can be named.
+ *
+ * The classes are as of the last time the hour was computed, from the
+ * nodes the Grid knew then. They can change while the hour's raw record is
+ * kept (about 7 days: a late record, a node learned since) and are fixed
+ * after that.
+ */
+export const zV1MeshDeliveryOriginCounts = z.object({
+    firstHand: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    unknown: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    viaOther: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    viaSierra: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
+});
+
+/**
+ * MeshDeliveryOrigin splits a bucket's distinct flooded packets three ways
+ * by kind. A flooded packet's path lists the repeaters that forwarded it,
+ * first repeater first, so the record can say where a packet was first
+ * repeated or first heard, and nothing about who wrote it.
+ */
+export const zV1MeshDeliveryOrigin = z.object({
+    channel: zV1MeshDeliveryOriginCounts,
+    direct: zV1MeshDeliveryOriginCounts,
+    notClassed: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    other: zV1MeshDeliveryOriginCounts
+});
+
+/**
+ * MeshDeliveryActivity is what all receivers heard together in one bucket,
+ * including receivers that are not listed. Counted per hour and summed.
+ */
+export const zV1MeshDeliveryActivity = z.object({
+    channelPackets: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    directPackets: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    floodPackets: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    hours: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    origin: zV1MeshDeliveryOrigin.nullable(),
+    receiverHours: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    receivers: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    start: z.iso.datetime({ offset: true })
+});
+
+/**
+ * MeshDeliveryPlaceBucket is the range of the shares of one place's
+ * receivers over one bucket. There is no share for the place as a whole:
+ * what two radios heard between them cannot be added up from their counts,
+ * and a place with one radio that hears well and one that hears poorly is
+ * neither.
+ */
+export const zV1MeshDeliveryPlaceBucket = z.object({
+    hoursCompared: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    hoursCounted: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    otherReceivers: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    packetsCompared: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    receivers: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    shareHeardBest: z.number().nullable(),
+    shareHeardWorst: z.number().nullable(),
+    start: z.iso.datetime({ offset: true })
+});
+
+/**
+ * MeshDeliveryPlace is how the receivers of one place hear.
+ */
+export const zV1MeshDeliveryPlace = z.object({
+    buckets: z.array(zV1MeshDeliveryPlaceBucket),
+    place: z.string(),
+    placeId: z.string(),
+    placeName: z.string()
+});
+
+/**
+ * MeshDeliveryReceiver is one gateway radio and what it heard.
+ */
+export const zV1MeshDeliveryReceiver = z.object({
+    buckets: z.array(zV1MeshDeliveryBucket),
+    id: z.string(),
+    lastHeardHour: z.iso.datetime({ offset: true }).nullable(),
+    name: z.string(),
+    placeIds: z.array(z.string())
+});
+
+/**
+ * MeshDeliveryStream says how current the heard record is.
+ */
+export const zV1MeshDeliveryStream = z.object({
+    lastReceivedAt: z.iso.datetime({ offset: true }).nullable(),
+    rolledUpThrough: z.iso.datetime({ offset: true }).nullable()
+});
+
+/**
+ * MeshPacketNode is a mesh node as `GET /api/v1/mesh/delivery` names a
+ * radio: fetch `id` at `GET /api/v1/events/{id}` for where it is.
+ */
+export const zV1MeshPacketNode = z.object({
+    id: z.string(),
+    name: z.string(),
+    placeIds: z.array(z.string())
+});
+
+/**
+ * MeshPacketCheck names the radio check a packet is.
+ */
+export const zV1MeshPacketCheck = z.object({
+    id: z.string(),
+    sender: zV1MeshPacketNode.nullable(),
+    sentAt: z.iso.datetime({ offset: true })
+});
+
+/**
+ * MeshPacketHop is one repeater on a path, as the packet names it.
+ */
+export const zV1MeshPacketHop = z.object({
+    candidates: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    node: zV1MeshPacketNode.nullable(),
+    prefix: z.string()
+});
+
+/**
+ * MeshPacketCopy is one radio's record of a packet: its first copy, when it
+ * recorded several.
+ */
+export const zV1MeshPacketCopy = z.object({
+    heardAt: z.iso.datetime({ offset: true }),
+    hops: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullable(),
+    late: z.boolean(),
+    path: z.array(zV1MeshPacketHop),
+    radio: zV1MeshPacketNode,
+    rssi: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    snr: z.number(),
+    timesHeard: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
+});
+
+/**
+ * MeshPacketLink is one hop the packet was recorded making.
+ */
+export const zV1MeshPacketLink = z.object({
+    copies: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    from: zV1MeshPacketHop,
+    samePrefix: z.boolean(),
+    to: zV1MeshPacketHop,
+    toReceiver: z.boolean()
+});
+
+/**
+ * MeshPushedReading is telemetry a mesh node sent its monitor by itself.
+ */
+export const zV1MeshPushedReading = z.object({
+    at: z.iso.datetime({ offset: true }),
+    batteryVolts: z.number().nullable(),
+    receivedAt: z.iso.datetime({ offset: true }),
+    reporterId: z.string(),
+    temperatureC: z.number().nullable()
+});
+
+/**
  * MeshTelemetryCoverage is the span of the whole archive for one node.
  */
 export const zV1MeshTelemetryCoverage = z.object({
@@ -669,6 +939,25 @@ export const zV1SearchMatchPart = z.object({
 export const zV1SearchMatch = z.object({
     field: z.string(),
     parts: z.array(zV1SearchMatchPart)
+});
+
+/**
+ * SummaryMeshHeard is the range of the shares heard by a place's gateway
+ * radios: of the flooded packets OTHER receivers heard while each was
+ * listening, the part it heard too. A low share with few others (see
+ * `comparedWith`) can mean they hear traffic this radio is not placed to
+ * hear, not that it is at fault. Present only when at least one of them has
+ * a share. A town takes the radios within 10 km of it.
+ */
+export const zV1SummaryMeshHeard = z.object({
+    asOf: z.iso.datetime({ offset: true }),
+    best: z.number(),
+    comparedWith: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    hoursCompared: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    hoursCounted: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    packetsCompared: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    receivers: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    worst: z.number()
 });
 
 /**
@@ -943,6 +1232,31 @@ export const zMapLayerMetadata = z.object({
         zUnknownEnumValue
     ]),
     sourceUrl: z.string().optional()
+});
+
+/**
+ * The last sample an operator monitor read off the node itself. Gauges the device did not report are absent, never 0.
+ */
+export const zMapMeshAdminProps = z.object({
+    airtimeMs: z.int().optional(),
+    batteryPercent: z.number().optional(),
+    batteryPercentSource: z.string().optional(),
+    batteryVolts: z.number().optional(),
+    how: z.union([
+        z.enum(['push', 'alive']),
+        zUnknownEnumValue
+    ]).optional(),
+    lastSuccessAt: z.iso.datetime({ offset: true }).optional(),
+    noiseFloorDbm: z.int().optional(),
+    packetsReceived: z.int().optional(),
+    packetsSent: z.int().optional(),
+    recvErrors: z.int().optional(),
+    reportedAt: z.iso.datetime({ offset: true }).optional(),
+    reporterId: z.string(),
+    rxAirtimeMs: z.int().optional(),
+    temperatureC: z.number().optional(),
+    txQueueLen: z.int().optional(),
+    uptimeSeconds: z.int().optional()
 });
 
 /**
@@ -1778,6 +2092,14 @@ export const zV1MeshAdminTelemetry = z.object({
     directDups: z.string().regex(/^-?[0-9]+$/),
     floodDups: z.string().regex(/^-?[0-9]+$/),
     fullEvents: z.string().regex(/^-?[0-9]+$/),
+    how: z.union([
+        z.enum([
+            '',
+            'push',
+            'alive'
+        ]),
+        zUnknownEnumValue
+    ]),
     humidity: z.number().nullable(),
     lastAttemptAt: z.iso.datetime({ offset: true }).nullable(),
     lastRssiDbm: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullable(),
@@ -1787,6 +2109,7 @@ export const zV1MeshAdminTelemetry = z.object({
     packetsReceived: z.string().regex(/^-?[0-9]+$/),
     packetsSent: z.string().regex(/^-?[0-9]+$/),
     pressure: z.number().nullable(),
+    readAt: z.iso.datetime({ offset: true }).nullable(),
     recvDirect: z.string().regex(/^-?[0-9]+$/),
     recvErrors: z.string().regex(/^-?[0-9]+$/),
     recvFlood: z.string().regex(/^-?[0-9]+$/),
@@ -1799,6 +2122,134 @@ export const zV1MeshAdminTelemetry = z.object({
     txQueueLen: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullable(),
     uptimeSeconds: z.string().regex(/^-?[0-9]+$/),
     via: z.string()
+});
+
+/**
+ * MeshDeliveryBucketSize is how a window is cut into buckets.
+ *
+ * - MESH_DELIVERY_BUCKET_SIZE_UNSPECIFIED: On a request: the default (`HOUR` for a requested window of up to 72
+ * hours, else `DAY`). Never returned.
+ * - HOUR: One bucket per hour. At most 7 days.
+ * - DAY: One bucket per UTC day. The first starts at `from`, not before it.
+ * - WINDOW: One bucket for the whole window.
+ */
+export const zV1MeshDeliveryBucketSize = z.union([
+    z.enum([
+        'MESH_DELIVERY_BUCKET_SIZE_UNSPECIFIED',
+        'HOUR',
+        'DAY',
+        'WINDOW'
+    ]),
+    zUnknownEnumValue
+]);
+
+/**
+ * MeshDeliveryScopeKind is how receivers were chosen for a request.
+ *
+ * - MESH_DELIVERY_SCOPE_KIND_UNSPECIFIED: Never returned.
+ * - ALL: No `place`: every listed receiver.
+ * - ATTACHED: `place` is an area, county or highway: the receivers whose mesh node
+ * attaches to it, as `GET /api/v1/events?layer=MESH&place=` does.
+ * - RADIUS: `place` is a point (a town): the receivers whose mesh node's shared
+ * position is within `radiusKm` of it.
+ */
+export const zV1MeshDeliveryScopeKind = z.union([
+    z.enum([
+        'MESH_DELIVERY_SCOPE_KIND_UNSPECIFIED',
+        'ALL',
+        'ATTACHED',
+        'RADIUS'
+    ]),
+    zUnknownEnumValue
+]);
+
+/**
+ * MeshDeliveryScope says which receivers a request's `place` kept.
+ */
+export const zV1MeshDeliveryScope = z.object({
+    kind: zV1MeshDeliveryScopeKind,
+    radiusKm: z.number().nullable()
+});
+
+/**
+ * MeshPacketKind is what a listed packet is. Only broadcasts have a kind
+ * here: a packet addressed to one node is never listed.
+ *
+ * - MESH_PACKET_KIND_UNSPECIFIED: On a request: every kind. Never returned.
+ * - ADVERT: A node's advert: its name, role and position, as it announces them.
+ * - CHANNEL_TEXT: A message on a channel. Its text is not held.
+ * - CHANNEL_DATA: Data on a channel (not text).
+ * - RADIO_CHECK: One of SIERRA's radio checks (a channel message the relay had a gateway
+ * radio send, see `reach` on `GET /api/v1/mesh/delivery`): the one kind
+ * whose sending radio is known, in `check`.
+ */
+export const zV1MeshPacketKind = z.union([
+    z.enum([
+        'MESH_PACKET_KIND_UNSPECIFIED',
+        'ADVERT',
+        'CHANNEL_TEXT',
+        'CHANNEL_DATA',
+        'RADIO_CHECK'
+    ]),
+    zUnknownEnumValue
+]);
+
+/**
+ * MeshPacketRoute is how a packet was sent.
+ *
+ * - MESH_PACKET_ROUTE_UNSPECIFIED: Never returned.
+ * - FLOOD: Flooded: every repeater that hears it sends it on once, adding itself
+ * to the path.
+ * - NOT_FLOODED: Not flooded (a zero-hop advert, for one): heard without being repeated,
+ * so there are no hops to give.
+ */
+export const zV1MeshPacketRoute = z.union([
+    z.enum([
+        'MESH_PACKET_ROUTE_UNSPECIFIED',
+        'FLOOD',
+        'NOT_FLOODED'
+    ]),
+    zUnknownEnumValue
+]);
+
+/**
+ * MeshPacket is one broadcast packet as SIERRA's gateway radios recorded it:
+ * its header, never its content or its sender.
+ */
+export const zV1MeshPacket = z.object({
+    check: zV1MeshPacketCheck.nullable(),
+    copiesCapped: z.boolean(),
+    firstHeardAt: z.iso.datetime({ offset: true }),
+    hash: z.string(),
+    kind: zV1MeshPacketKind,
+    maxHops: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullable(),
+    receivers: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    route: zV1MeshPacketRoute
+});
+
+/**
+ * MeshPacketDetail is one packet and each gateway radio's record of it.
+ */
+export const zV1MeshPacketDetail = z.object({
+    copies: z.array(zV1MeshPacketCopy),
+    links: z.array(zV1MeshPacketLink),
+    notHeard: z.array(zV1MeshPacketNode),
+    packet: zV1MeshPacket,
+    unknown: z.array(zV1MeshPacketNode)
+});
+
+/**
+ * MeshPacketList is a page of packets, newest first.
+ */
+export const zV1MeshPacketList = z.object({
+    from: z.iso.datetime({ offset: true }),
+    keptSince: z.iso.datetime({ offset: true }).nullable(),
+    nextBefore: z.string(),
+    packets: z.array(zV1MeshPacket),
+    scanLimited: z.boolean(),
+    scope: zV1MeshDeliveryScope,
+    to: z.iso.datetime({ offset: true }),
+    truncated: z.boolean()
 });
 
 /**
@@ -1817,6 +2268,91 @@ export const zV1MeshReachability = z.union([
     ]),
     zUnknownEnumValue
 ]);
+
+/**
+ * MeshSenderEvidence says whether any radio has recorded a radio check this
+ * sender sent, as of the window's end (`to`), not of the time of the
+ * request: a window that ended before the sender was first recorded reads
+ * `EVIDENCE_NEVER`, with no share, however much later it is asked for.
+ * A check is looked for by a
+ * packet hash the relay works out from what the radio's firmware should
+ * transmit. If a firmware builds the packet differently, every receiver
+ * reads as having missed every check, exactly as if nobody could hear the
+ * radio. One record of one check by any radio, the sender's own included (a
+ * repeat of its packet coming back), shows the hash is right.
+ *
+ * - MESH_SENDER_EVIDENCE_UNSPECIFIED: Never returned.
+ * - EVIDENCE_NEVER: No radio has ever recorded a check of this sender. Its misses cannot be
+ * told from a wrongly worked-out hash, so `shareDelivered` is `null` from
+ * its first check on: unknown, not undelivered.
+ * - EVIDENCE_STALE: Its checks were recorded before, but none sent in the 30 days up to
+ * `to`. The hash was right then, so the share is given and the misses
+ * count: this is what a radio that stopped being heard looks like. The
+ * other reading, a firmware change since, cannot be ruled out.
+ * - EVIDENCE_CURRENT: A check it sent in the 30 days up to `to` was recorded by some radio.
+ */
+export const zV1MeshSenderEvidence = z.union([
+    z.enum([
+        'MESH_SENDER_EVIDENCE_UNSPECIFIED',
+        'EVIDENCE_NEVER',
+        'EVIDENCE_STALE',
+        'EVIDENCE_CURRENT'
+    ]),
+    zUnknownEnumValue
+]);
+
+/**
+ * MeshDeliveryReach is what one gateway radio received of the radio checks
+ * another sent: short test messages on a hashtag channel, a few a day, sent
+ * through the mesh like any channel message. Unlike `shareHeard`, this is a
+ * share of what was SENT: the Grid knows each check went out.
+ *
+ * Read it narrowly. A check is one message, on whatever path the mesh gave
+ * it, at one moment; a missed check is that message not arriving, not a
+ * broken link, and with a few checks a day a pair has few to go on.
+ * A check counts as `missed` only when the receiver was listening from the
+ * send until a minute after it and lost no record then. Otherwise it is
+ * `unknown`: the receiver was not listening (someone was using the gateway,
+ * it was offline), its record of that time is incomplete, or its record has
+ * not reached the Grid yet. Unknown is never "not delivered". The direction
+ * matters: A reaching B says nothing of B reaching A.
+ */
+export const zV1MeshDeliveryReach = z.object({
+    checks: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    heard: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    lastSentAt: z.iso.datetime({ offset: true }),
+    medianDelayMs: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullable(),
+    medianHops: z.number().nullable(),
+    missed: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    receiver: z.string(),
+    receiverInScope: z.boolean(),
+    receiverName: z.string(),
+    sender: z.string(),
+    senderEvidence: zV1MeshSenderEvidence,
+    senderInScope: z.boolean(),
+    senderName: z.string(),
+    shareDelivered: z.number().nullable(),
+    unknown: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
+});
+
+/**
+ * MeshDelivery is what SIERRA's gateway radios heard over a window.
+ */
+export const zV1MeshDelivery = z.object({
+    activity: z.array(zV1MeshDeliveryActivity),
+    bucket: zV1MeshDeliveryBucketSize,
+    from: z.iso.datetime({ offset: true }),
+    minComparedPackets: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    minListeningSeconds: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    minReachChecks: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    places: z.array(zV1MeshDeliveryPlace),
+    reach: z.array(zV1MeshDeliveryReach),
+    receivers: z.array(zV1MeshDeliveryReceiver),
+    scope: zV1MeshDeliveryScope,
+    stream: zV1MeshDeliveryStream,
+    to: z.iso.datetime({ offset: true }),
+    truncated: z.boolean()
+});
 
 /**
  * MeshTelemetry is a mesh node's volatile signal state and activity clocks. None
@@ -1881,6 +2417,8 @@ export const zV1MeshTelemetryArchive = z.object({
     coverage: zV1MeshTelemetryCoverage,
     from: z.iso.datetime({ offset: true }),
     node: z.string(),
+    pushed: z.array(zV1MeshPushedReading),
+    pushedTruncated: z.boolean(),
     reboots: z.array(z.iso.datetime({ offset: true })),
     samples: z.array(zV1MeshTelemetrySample),
     to: z.iso.datetime({ offset: true }),
@@ -2003,12 +2541,12 @@ export const zV1Provenance = z.object({
  *
  * - RELATION_CONTEXT: Coincidence in time and place worth showing as context; no link claimed
  * (an outage inside a High Wind Warning's area). For mesh nodes: two
- * repeaters read through the same gateway, or two gateways that read the
- * same repeater.
+ * gateways that read the same repeater.
  * - RELATION_LOW: Plausible from time and place alone (a shutoff near a burning fire).
  * - RELATION_MEDIUM: Time and place plus a corroborating fact (PG&E lists the cause as fire),
  * or the nearest fire to an evacuation zone issued soon after it started.
- * For mesh nodes: a gateway and a node read through it.
+ * For mesh nodes: a gateway and a node read through it, and two nodes with
+ * an observed link between them.
  * - RELATION_HIGH: A source names the other event (Cal OES notes name the fire).
  */
 export const zV1RelationConfidence = z.union([
@@ -2401,6 +2939,7 @@ export const zV1SummaryDomain = z.object({
         ]),
         zUnknownEnumValue
     ]),
+    meshHeard: zV1SummaryMeshHeard.nullable(),
     status: z.union([
         z.enum([
             'OK',
@@ -2962,6 +3501,24 @@ export const zGridServiceListHistoryQuery = z.object({
  */
 export const zGridServiceListHistoryResponse = zV1EventRevisionList;
 
+export const zGridServiceGetMeshDeliveryQuery = z.object({
+    from: z.iso.datetime({ offset: true }).optional(),
+    to: z.iso.datetime({ offset: true }).optional(),
+    place: z.string().optional(),
+    bucket: z.enum([
+        'MESH_DELIVERY_BUCKET_SIZE_UNSPECIFIED',
+        'HOUR',
+        'DAY',
+        'WINDOW'
+    ]).optional().default('MESH_DELIVERY_BUCKET_SIZE_UNSPECIFIED'),
+    radiusKm: z.number().optional()
+});
+
+/**
+ * A successful response.
+ */
+export const zGridServiceGetMeshDeliveryResponse = zV1MeshDelivery;
+
 export const zListMeshLinksHeaders = z.object({
     'If-None-Match': z.string().optional()
 });
@@ -2975,6 +3532,40 @@ export const zListMeshLinksQuery = z.object({
  * The links, possibly empty. With `node`, the body also has `node` and `nodes`.
  */
 export const zListMeshLinksResponse = zMeshLinkList;
+
+export const zGridServiceListMeshPacketsQuery = z.object({
+    from: z.iso.datetime({ offset: true }).optional(),
+    to: z.iso.datetime({ offset: true }).optional(),
+    place: z.string().optional(),
+    radiusKm: z.number().optional(),
+    kind: z.enum([
+        'MESH_PACKET_KIND_UNSPECIFIED',
+        'ADVERT',
+        'CHANNEL_TEXT',
+        'CHANNEL_DATA',
+        'RADIO_CHECK'
+    ]).optional().default('MESH_PACKET_KIND_UNSPECIFIED'),
+    limit: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).optional(),
+    before: z.string().optional()
+});
+
+/**
+ * A successful response.
+ */
+export const zGridServiceListMeshPacketsResponse = zV1MeshPacketList;
+
+export const zGridServiceGetMeshPacketPath = z.object({
+    hash: z.string()
+});
+
+export const zGridServiceGetMeshPacketQuery = z.object({
+    at: z.iso.datetime({ offset: true }).optional()
+});
+
+/**
+ * A successful response.
+ */
+export const zGridServiceGetMeshPacketResponse = zV1MeshPacketDetail;
 
 export const zGetMeshPathHeaders = z.object({
     'If-None-Match': z.string().optional()

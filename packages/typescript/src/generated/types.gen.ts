@@ -603,6 +603,10 @@ export type MapMeshAdminProps = {
     batteryPercent?: number;
     batteryPercentSource?: string;
     batteryVolts?: number;
+    /**
+     * Present when `lastSuccessAt` was not a read of the node's status: the node sent telemetry by itself (`push`) or only answered (`alive`). The values are then older than `lastSuccessAt`; see `mesh.telemetry.admin` on the event.
+     */
+    how?: 'push' | 'alive' | UnknownEnumValue;
     lastSuccessAt?: string;
     noiseFloorDbm?: number;
     packetsReceived?: number;
@@ -629,7 +633,7 @@ export type MapMeshLinkProps = {
      */
     b: string;
     /**
-     * Peak SNR of an advert over the link. Absent when 0.
+     * Peak SNR (dB) the receiving gateway measured on an advert that crossed the link: the reading of that advert's last hop, not of this link itself. Absent when 0.
      */
     bestSnr?: number;
     /**
@@ -954,6 +958,173 @@ export type MapWildfireProps = {
 };
 
 /**
+ * `mesh.check` (schema_version 1): the radio checks the mesh relay
+ * sent (no other reporter is granted the stream). A check is a short
+ * test message a gateway's radio transmitted on a hashtag channel;
+ * the report says that it went out, when, and the packet's hash, so
+ * that the Grid can look for it in what the other gateway radios
+ * recorded (`mesh.heard`). The message's text is not part of the
+ * report. The sender is its radio's public key; no gateway is named.
+ *
+ * Storing is idempotent on `id`: a check sent again stores nothing
+ * new and the first copy stands, so a retry is always safe. Two
+ * things are not taken, are named in `warnings` and are not counted
+ * in `accepted`: an `id` already used by a check of another sender
+ * or hash, and a packet (`sender`, `hash`, `sent_at`) already held
+ * under another `id`. Make ids of 64 random bits. A check
+ * with something wrong (an id, key or hash that is not hex, a
+ * `sent_at` in the future or older than the heard record is kept) is
+ * skipped with a warning and the rest are stored; a well-formed
+ * report is answered `202` even when every check was skipped. A
+ * `400` is the envelope or the server. More than 200 checks is a
+ * `413`. When the report could not be stored the answer is `503`
+ * with `Retry-After`: keep it and send it again. The results are
+ * published as `reach` on `GET /api/v1/mesh/delivery`.
+ *
+ */
+export type MeshCheckReport = {
+    checks: Array<{
+        /**
+         * The hashtag channel's name, `#` included.
+         */
+        channel: string;
+        /**
+         * The packet's hash as a receiving radio records it: 16 lowercase hex characters.
+         */
+        hash: string;
+        /**
+         * The relay's id for the check: 8 to 32 lowercase hex characters.
+         */
+        id: string;
+        /**
+         * The sending radio's full public key, 64 hex characters.
+         */
+        sender: string;
+        /**
+         * When the radio was given the message, unix milliseconds by the relay's clock.
+         */
+        sent_at: number;
+    }>;
+    generated_at?: string;
+    schema_version: 1;
+};
+
+export type MeshHeardMessage = {
+    /**
+     * The run of the bridge that reported it.
+     */
+    boot: string;
+    /**
+     * Start of the stretch, unix MILLISECONDS.
+     */
+    from: number;
+    /**
+     * Packets received in the stretch that are not in `packets`.
+     */
+    lost?: number;
+    packets?: Array<MeshHeardPacket>;
+    /**
+     * The hearing radio's full public key. A radio listed in `grid.meshcore.retired` is dropped.
+     */
+    receiver: string;
+    /**
+     * The message's number within the run. A number past the signed 64-bit range is skipped with a warning.
+     */
+    seq: number;
+    /**
+     * End of the stretch, unix milliseconds: not before `from`, at most 7 days after it, and not more than 5 minutes in the future. A stretch that ended longer ago than the server keeps raw records, less a day (6 days by default), is skipped: it is judged by its end, not its start.
+     */
+    to: number;
+};
+
+export type MeshHeardPacket = {
+    /**
+     * When it was received, unix milliseconds, within the message's `from`..`to`. Up to 1,000 ms outside is taken and moved to the nearer end; further out the record is skipped.
+     */
+    at: number;
+    /**
+     * A channel packet's 1-byte channel hash.
+     */
+    channel?: string;
+    /**
+     * The firmware's packet hash: the same for every copy of a packet, at every receiver.
+     */
+    hash: string;
+    /**
+     * Bytes per hop in `path`.
+     */
+    hash_size?: number;
+    hops?: number;
+    /**
+     * The record's place in the bridge's message; unique within it.
+     */
+    idx: number;
+    /**
+     * MeshCore payload type (2 direct text, 5 channel text).
+     */
+    kind: number;
+    /**
+     * Hex, `hops` x `hash_size` bytes: for a flood, the repeaters it came through.
+     */
+    path?: string;
+    /**
+     * MeshCore route type: 0 and 1 flood, 2 and 3 direct.
+     */
+    route: number;
+    /**
+     * dBm.
+     */
+    rssi: number;
+    /**
+     * The packet carried transport codes (a region scope).
+     */
+    scoped?: boolean;
+    /**
+     * dB.
+     */
+    snr: number;
+};
+
+/**
+ * `mesh.heard` (schema_version 1): what gateway radios received while
+ * they listened, from the mesh relay (no other reporter is granted the
+ * stream). A record says which packet a radio received, how it
+ * travelled and how strong it was. It never carries a packet's payload:
+ * no text, and for a direct message no sender or recipient. A receiver
+ * is its radio's public key; no gateway is named.
+ *
+ * Each message is one stretch of listening by one radio. A stretch with
+ * no packets means it listened and heard nothing; time no message
+ * covers means it was not listening, which is unknown and not zero.
+ * `(receiver, boot, seq)` names a message and `idx` a record in it:
+ * sending either again stores nothing new, so a retry is always safe.
+ * A bad message or record is skipped with a warning and the rest are
+ * stored (a skipped record is added to its message's `lost`). A
+ * report is never refused because of a message in it: a well-formed
+ * report is answered `202` even when every message was skipped
+ * (`accepted: 0`, the warnings say why), and that answer settles
+ * every message it carried. So a `400` always means the envelope or
+ * the server (malformed JSON, `schema_version`, the stream not
+ * enabled): keep the report, it is not a message's fault.
+ * At most 200 messages and 2,400 records a report, 64 records a
+ * message, and a server may allow fewer messages; a report over a
+ * limit is refused whole with `413`, like a body that is too large:
+ * send it again in smaller reports. This stream's rate
+ * limit is one accepted report per 5 seconds, or the reporter's
+ * minimum interval if that is shorter.
+ * Records are staged durably; `GET /api/v1/mesh/delivery` publishes
+ * hourly figures computed from them, never the records.
+ * When the report could not be stored the answer is `503` with
+ * `Retry-After`: keep it and send it again.
+ *
+ */
+export type MeshHeardReport = {
+    generated_at?: string;
+    messages: Array<MeshHeardMessage>;
+    schema_version: 1;
+};
+
+/**
  * One undirected relay link. Every member is always present.
  */
 export type MeshLink = {
@@ -966,7 +1137,7 @@ export type MeshLink = {
      */
     b: string;
     /**
-     * Peak SNR (dB) of an advert seen traversing it; 0 when none was measured.
+     * Peak SNR (dB) the receiving gateway measured on an advert that crossed the link: the reading of that advert's last hop, not of this link itself; 0 when none was measured.
      */
     bestSnr: number;
     /**
@@ -1142,6 +1313,10 @@ export type MeshRepeaterReading = {
     direct_dups?: number | null;
     flood_dups?: number | null;
     full_evts?: number | null;
+    /**
+     * What last_success was when it was not a read of the node's status: the node sent telemetry by itself (`push`) or only answered (`alive`). Optional; absent is a read.
+     */
+    how?: 'push' | 'alive';
     humidity?: number | null;
     /**
      * Node public key or a prefix of it (8-64 hex). A bad id is a warning; the rest of the report still lands.
@@ -1166,6 +1341,25 @@ export type MeshRepeaterReading = {
      */
     online?: boolean | null;
     pressure?: number | null;
+    /**
+     * What the node sent the monitor by itself lately; repeat recent ones in every report, each is archived once. Optional; at most 32. One with an `at` ahead of the server's clock or over a day old is ignored.
+     */
+    pushes?: Array<{
+        /**
+         * Unix seconds when the monitor received it.
+         */
+        at: number;
+        battery_voltage?: number | null;
+        temperature_c?: number | null;
+    }>;
+    /**
+     * With `how`: unix seconds of the read the entry's values come from. Optional.
+     */
+    read_at?: number | null;
+    /**
+     * Ids of the monitor's own radios that have read this node. Optional; at most 16.
+     */
+    read_via?: Array<string>;
     recv_direct?: number | null;
     recv_errors?: number | null;
     recv_flood?: number | null;
@@ -1175,6 +1369,10 @@ export type MeshRepeaterReading = {
     temperature_c?: number | null;
     tx_queue_len?: number | null;
     uptime_s?: number | null;
+    /**
+     * The one of them that took this reading. Optional.
+     */
+    via?: string;
 };
 
 /**
@@ -2622,6 +2820,18 @@ export type V1MeshAdminTelemetry = {
      */
     fullEvents: string;
     /**
+     * What `lastSuccessAt` was, when it was not a read of the node's status.
+     * Empty string: a read, and every value below is from it. `push`: the node
+     * sent telemetry by itself (MeshCore 1.19 and later). `alive`: the node
+     * answered the monitor and nothing was read. For `push` and `alive` the
+     * node was reached at `lastSuccessAt`, but the values below are the latest
+     * the monitor has, not a reading taken then: the counters and most gauges
+     * were read at `readAt`, and the battery and temperature may be from a
+     * push since. When several monitors report a node, the one whose `readAt`
+     * is newest is shown.
+     */
+    how: '' | 'push' | 'alive' | UnknownEnumValue;
+    /**
      * Relative humidity in percent. Nullable (most nodes have no sensor).
      */
     humidity: number | null;
@@ -2659,6 +2869,14 @@ export type V1MeshAdminTelemetry = {
      * Barometric pressure in hPa. Nullable (most nodes have no sensor).
      */
     pressure: number | null;
+    /**
+     * When the monitor read the node's status: the time the counters and
+     * gauges below are from. Equal to `lastSuccessAt` when `how` is empty,
+     * and `null` then on a reading stored before 2026-12 (use `lastSuccessAt`).
+     * `null` when `how` is set and the monitor does not say, and on archived
+     * samples (where `lastSuccessAt` is the read).
+     */
+    readAt: string | null;
     /**
      * Direct-routed packets received since boot.
      */
@@ -2715,6 +2933,555 @@ export type V1MeshAdminTelemetry = {
 };
 
 /**
+ * MeshDelivery is what SIERRA's gateway radios heard over a window.
+ */
+export type V1MeshDelivery = {
+    /**
+     * What all receivers heard together per bucket, network-wide. A bucket in
+     * which no receiver listened is absent.
+     */
+    activity: Array<V1MeshDeliveryActivity>;
+    /**
+     * The bucket size used.
+     */
+    bucket: V1MeshDeliveryBucketSize;
+    /**
+     * Start of what the answer covers: the requested start, moved back to the
+     * hour.
+     */
+    from: string;
+    /**
+     * A share is given only when the other receivers heard at least this
+     * many packets while the radio listened, in the bucket (20). Under it
+     * `shareHeard` is `null` and `otherPackets` says how few there were.
+     */
+    minComparedPackets: number;
+    /**
+     * An hour counts toward a share only when the receiver listened at least
+     * this long in it (1200: twenty minutes). It guards against a share made
+     * of a handful of packets, nothing more: a shorter hour is still in the
+     * bucket's counts.
+     */
+    minListeningSeconds: number;
+    /**
+     * `shareDelivered` is given only when at least this many of a pair's
+     * checks have a known outcome, heard or missed (3).
+     */
+    minReachChecks: number;
+    /**
+     * One entry per place a listed receiver attaches to (or the requested
+     * place alone, listed even with no receiver).
+     */
+    places: Array<V1MeshDeliveryPlace>;
+    /**
+     * Radio checks: for each pair of gateway radios, how many of the test
+     * messages one sent in the window the other received. One entry per
+     * ordered pair (sender, receiver) of listed radios in which the sender
+     * sent at least one check between `from` and `to`; with `place`, the
+     * pairs with EITHER radio in scope (`senderInScope`, `receiverInScope`
+     * say which). Not bucketed: one figure per pair for the whole window.
+     * Empty while checks are off, which they are until hosts agree to their
+     * radios transmitting. A receiver's record of a check counts when it
+     * reaches the Grid within 24 hours of the check being sent; one that
+     * arrives later still counts in the hourly `shareHeard` figures but not
+     * for the check, which stays `missed` or `unknown` for that receiver.
+     */
+    reach: Array<V1MeshDeliveryReach>;
+    /**
+     * One entry per listed receiver in scope that has ever reported, by id.
+     * One with no hour on record in the window has no buckets (`lastHeardHour`
+     * says when it last had one): it was not listening, or not known to be.
+     * Never listed: a radio the Grid holds no mesh node for, and one its
+     * operator retired or asked to be left out.
+     */
+    receivers: Array<V1MeshDeliveryReceiver>;
+    /**
+     * How receivers were chosen.
+     */
+    scope: V1MeshDeliveryScope;
+    /**
+     * How current the record is.
+     */
+    stream: V1MeshDeliveryStream;
+    /**
+     * End of what the answer covers, exclusive: the requested end moved back
+     * to the hour, then to `stream.rolledUpThrough` when the hourly figures
+     * are behind it, then to the last whole hour carried when `truncated`.
+     * Equal to `from` when nothing in the window is covered.
+     */
+    to: string;
+    /**
+     * `true` when the window held more hourly rows than one answer carries.
+     * The answer then stops at a whole hour, which `to` names: ask again
+     * from there.
+     */
+    truncated: boolean;
+};
+
+/**
+ * MeshDeliveryActivity is what all receivers heard together in one bucket,
+ * including receivers that are not listed. Counted per hour and summed.
+ */
+export type V1MeshDeliveryActivity = {
+    /**
+     * Distinct channel text packets.
+     */
+    channelPackets: number;
+    /**
+     * Distinct direct text packets. A count only: nothing identifies their
+     * ends, and a direct packet crosses few radios, so most are never heard.
+     */
+    directPackets: number;
+    /**
+     * Distinct flooded packets, of any kind. SIERRA's radio checks (the
+     * test messages behind `reach`) are left out of this and the two counts
+     * below: they are not use of the mesh. The receivers' own buckets keep
+     * them, so a receiver's `floodPackets` can exceed this. A check the
+     * relay reports after its hour was computed stays counted until the
+     * hour is next computed (a later record for it, or a server restart,
+     * while its raw record is kept), so this can go down by the checks of an
+     * hour after the fact. Adverts and SIERRA's monitoring requests are
+     * counted like any other packet.
+     */
+    floodPackets: number;
+    /**
+     * Hours of the bucket in which at least one receiver listened.
+     */
+    hours: number;
+    /**
+     * The bucket's flooded packets by where they came into what the
+     * receivers hear, split by kind. `null` when no hour of the bucket has
+     * been classed (the classes are computed after the counts and can lag
+     * them); a bucket with no flooded packets has the block, all zeros.
+     * The twelve class counts and `notClassed` add up to `floodPackets`.
+     * This is an inference from each packet's path that can be wrong either
+     * way, and it is never the sender: no field anywhere names who sent a
+     * packet.
+     */
+    origin: V1MeshDeliveryOrigin | null;
+    /**
+     * Hours of listening of at least `minListeningSeconds`, summed over
+     * receivers: 3 radios through the same 2 hours are 6.
+     */
+    receiverHours: number;
+    /**
+     * Distinct receivers that listened at least `minListeningSeconds` in
+     * some hour of the bucket.
+     */
+    receivers: number;
+    /**
+     * The bucket's start.
+     */
+    start: string;
+};
+
+/**
+ * MeshDeliveryBucket is one receiver's counts over one bucket: sums over the
+ * hours it has on record there. How long it listened and what kinds of
+ * packet it heard are not published per radio.
+ */
+export type V1MeshDeliveryBucket = {
+    /**
+     * Distinct packets received. Counted per hour and summed, so a packet
+     * heard on both sides of an hour boundary counts twice in a longer bucket.
+     */
+    distinctPackets: number;
+    /**
+     * Distinct packets that arrived as a flood. A receiver's own counts
+     * (this one, `packets`, `distinctPackets`, `otherPackets`,
+     * `sharedPackets`) include SIERRA's radio checks, which are packets it
+     * heard like any other; `activity[].floodPackets` leaves them out. So
+     * one receiver can show more flooded packets in an hour than the whole
+     * network's `activity` does.
+     */
+    floodPackets: number;
+    /**
+     * Hours on record in the bucket (hours the radio listened in at all).
+     */
+    hours: number;
+    /**
+     * Of `hoursCounted`, the hours in which another receiver heard something
+     * while this radio listened: the hours the share actually rests on.
+     */
+    hoursCompared: number;
+    /**
+     * Of those, hours it listened at least `minListeningSeconds`: the hours
+     * the share is computed over.
+     */
+    hoursCounted: number;
+    /**
+     * Packets the radio received that were not recorded (no room at the
+     * bridge, or unusable).
+     */
+    lost: number;
+    /**
+     * Over the counted hours: distinct flooded packets some OTHER receiver
+     * heard while this radio was listening. A packet stamped within two
+     * seconds of the start or end of a stretch of listening is left out, so
+     * nothing that arrived just outside it is held against the radio.
+     */
+    otherPackets: number;
+    /**
+     * The fewest other receivers this radio was compared with in any counted
+     * hour in which there was one; 0 when it was alone throughout. A receiver
+     * counts when one of its packets is in `otherPackets` or it was listening
+     * at a moment this radio was, so `otherPackets` above 0 always comes with
+     * `otherReceivers` above 0.
+     */
+    otherReceivers: number;
+    /**
+     * Packets received, every copy.
+     */
+    packets: number;
+    /**
+     * `sharedPackets` over `otherPackets`, 0 to 1. `null` when `otherPackets`
+     * is under `minComparedPackets`: no hour was counted, the radio listened
+     * alone, or the others heard too little meanwhile. Unknown, not zero and
+     * not one.
+     */
+    shareHeard: number | null;
+    /**
+     * Of `otherPackets`, those this radio heard too: in the same hour, or
+     * within a minute of the other's copy across an hour's edge.
+     */
+    sharedPackets: number;
+    /**
+     * The bucket's start.
+     */
+    start: string;
+};
+
+/**
+ * MeshDeliveryBucketSize is how a window is cut into buckets.
+ *
+ * - MESH_DELIVERY_BUCKET_SIZE_UNSPECIFIED: On a request: the default (`HOUR` for a requested window of up to 72
+ * hours, else `DAY`). Never returned.
+ * - HOUR: One bucket per hour. At most 7 days.
+ * - DAY: One bucket per UTC day. The first starts at `from`, not before it.
+ * - WINDOW: One bucket for the whole window.
+ */
+export type V1MeshDeliveryBucketSize = 'MESH_DELIVERY_BUCKET_SIZE_UNSPECIFIED' | 'HOUR' | 'DAY' | 'WINDOW' | UnknownEnumValue;
+
+/**
+ * MeshDeliveryOrigin splits a bucket's distinct flooded packets three ways
+ * by kind. A flooded packet's path lists the repeaters that forwarded it,
+ * first repeater first, so the record can say where a packet was first
+ * repeated or first heard, and nothing about who wrote it.
+ */
+export type V1MeshDeliveryOrigin = {
+    /**
+     * Channel text packets that were flooded.
+     */
+    channel: V1MeshDeliveryOriginCounts;
+    /**
+     * Direct text packets that were flooded: the first message between two
+     * radios, before they know a route. Fewer than `directPackets`, which
+     * also counts direct text sent along a route. Counts only: nothing
+     * identifies either end.
+     */
+    direct: V1MeshDeliveryOriginCounts;
+    /**
+     * Flooded packets of hours whose classes are not on record: not yet
+     * computed, or the hour's classes and its count disagreed. They are in
+     * `floodPackets` and in none of the counts above. Not the same as
+     * `unknown`, which is a packet that was looked at and could not be
+     * placed. 0 in the usual case.
+     */
+    notClassed: number;
+    /**
+     * Every other flooded packet: adverts, acknowledgements, requests. That
+     * includes the adverts of SIERRA's own nodes and the requests its
+     * monitors send to read repeaters, so it is not a measure of people
+     * using the mesh.
+     */
+    other: V1MeshDeliveryOriginCounts;
+};
+
+/**
+ * MeshDeliveryOriginCounts counts distinct flooded packets by where each
+ * came in. A packet is the copies of it that receivers recorded within 60
+ * seconds; from those copies it is `firstHand` when any has no hops;
+ * otherwise it is classed by the first repeater on the earliest copy whose
+ * first repeater can be named, unless another receiver's copy within 2
+ * seconds names a repeater of the other class (then `unknown`: the clocks
+ * cannot say which came first); `unknown` when none can be named.
+ *
+ * The classes are as of the last time the hour was computed, from the
+ * nodes the Grid knew then. They can change while the hour's raw record is
+ * kept (about 7 days: a late record, a node learned since) and are fixed
+ * after that.
+ */
+export type V1MeshDeliveryOriginCounts = {
+    /**
+     * A receiver heard the packet with no hops, straight from the radio that
+     * sent it: it started within radio range of a SIERRA gateway radio.
+     * That does not make the sender SIERRA's.
+     */
+    firstHand: number;
+    /**
+     * The first repeater could not be named: the path uses 1-byte hops
+     * (which several repeaters share), or names a node the Grid does not
+     * know, or one of several that carry the same prefix, or the packet is
+     * of a kind whose path is not a list of repeaters (a trace), or two
+     * receivers' copies disagree. Not a class of traffic: a share of it
+     * belongs to each of the other three. A named repeater can also be the
+     * wrong one: a repeater the Grid has never catalogued that shares the 2
+     * bytes of one it has is counted as that one.
+     */
+    unknown: number;
+    /**
+     * The first repeater is another known node: the packet came in through
+     * a repeater SIERRA does not monitor, usually from further away.
+     */
+    viaOther: number;
+    /**
+     * The first repeater to forward the packet is one SIERRA monitors or
+     * lists as its own: a node an operator monitor has read (reached, not
+     * merely listed) in the last 7 days, or one named in the server's
+     * configuration. That is wider than
+     * "SIERRA's repeaters" (a host's own repeater shared with SIERRA counts
+     * while it is monitored) and narrower (a SIERRA repeater nobody monitors
+     * or listed counts under `viaOther`), so it can err both ways.
+     */
+    viaSierra: number;
+};
+
+/**
+ * MeshDeliveryPlace is how the receivers of one place hear.
+ */
+export type V1MeshDeliveryPlace = {
+    /**
+     * Buckets in which a receiver of the place has an hour on record, oldest
+     * first.
+     */
+    buckets: Array<V1MeshDeliveryPlaceBucket>;
+    /**
+     * The place's slug.
+     */
+    place: string;
+    /**
+     * The place's id.
+     */
+    placeId: string;
+    /**
+     * The place's display name.
+     */
+    placeName: string;
+};
+
+/**
+ * MeshDeliveryPlaceBucket is the range of the shares of one place's
+ * receivers over one bucket. There is no share for the place as a whole:
+ * what two radios heard between them cannot be added up from their counts,
+ * and a place with one radio that hears well and one that hears poorly is
+ * neither.
+ */
+export type V1MeshDeliveryPlaceBucket = {
+    /**
+     * The smallest `hoursCompared` among those receivers: the fewest hours
+     * any of the shares rests on. 0 when `receivers` is 0.
+     */
+    hoursCompared: number;
+    /**
+     * Hours of the bucket in which at least one receiver of the place
+     * listened `minListeningSeconds`.
+     */
+    hoursCounted: number;
+    /**
+     * The smallest `otherReceivers` among those receivers: the fewest radios
+     * any of the shares was measured against. 0 when `receivers` is 0.
+     */
+    otherReceivers: number;
+    /**
+     * The smallest `otherPackets` among those receivers: the fewest packets
+     * any of the shares rests on. 0 when `receivers` is 0.
+     */
+    packetsCompared: number;
+    /**
+     * Receivers of the place with a share in the bucket (a non-null
+     * `shareHeard`). One that listened alone is not among them.
+     */
+    receivers: number;
+    /**
+     * The highest `shareHeard` among those receivers. `null` when `receivers`
+     * is 0: unknown.
+     */
+    shareHeardBest: number | null;
+    /**
+     * The lowest. Equal to the best with one receiver.
+     */
+    shareHeardWorst: number | null;
+    /**
+     * The bucket's start.
+     */
+    start: string;
+};
+
+/**
+ * MeshDeliveryReach is what one gateway radio received of the radio checks
+ * another sent: short test messages on a hashtag channel, a few a day, sent
+ * through the mesh like any channel message. Unlike `shareHeard`, this is a
+ * share of what was SENT: the Grid knows each check went out.
+ *
+ * Read it narrowly. A check is one message, on whatever path the mesh gave
+ * it, at one moment; a missed check is that message not arriving, not a
+ * broken link, and with a few checks a day a pair has few to go on.
+ * A check counts as `missed` only when the receiver was listening from the
+ * send until a minute after it and lost no record then. Otherwise it is
+ * `unknown`: the receiver was not listening (someone was using the gateway,
+ * it was offline), its record of that time is incomplete, or its record has
+ * not reached the Grid yet. Unknown is never "not delivered". The direction
+ * matters: A reaching B says nothing of B reaching A.
+ */
+export type V1MeshDeliveryReach = {
+    /**
+     * Checks the sender sent in the window. `heard + missed + unknown`.
+     */
+    checks: number;
+    /**
+     * Checks the receiver recorded.
+     */
+    heard: number;
+    /**
+     * When the newest of these checks was sent.
+     */
+    lastSentAt: string;
+    /**
+     * The median time from the send to the first copy received, in
+     * milliseconds, over the heard checks. Both ends are the relay's clock,
+     * and the send time is cut to the second, so read it to the second.
+     * `null` when none was heard.
+     */
+    medianDelayMs: number | null;
+    /**
+     * The median number of repeaters the first copy received had crossed,
+     * over the heard checks (0 is heard directly). `null` when none was heard.
+     */
+    medianHops: number | null;
+    /**
+     * Checks the receiver was listening through and has no record of.
+     */
+    missed: number;
+    /**
+     * The receiving radio's mesh node id.
+     */
+    receiver: string;
+    /**
+     * Whether the receiver is in the request's `place` scope. `true` without
+     * `place`.
+     */
+    receiverInScope: boolean;
+    /**
+     * Its node's advertised name.
+     */
+    receiverName: string;
+    /**
+     * The sending radio's mesh node id, `meshcore:{public key}`.
+     */
+    sender: string;
+    /**
+     * What says that this sender's checks are the packets being looked for.
+     * `EVIDENCE_NEVER` means `shareDelivered` is `null` on the row whatever its counts.
+     */
+    senderEvidence: V1MeshSenderEvidence;
+    /**
+     * Whether the sender is in the request's `place` scope. `true` without
+     * `place`.
+     */
+    senderInScope: boolean;
+    /**
+     * Its node's advertised name. Never a gateway's name.
+     */
+    senderName: string;
+    /**
+     * `heard / (heard + missed)`, 0 to 1. `null` when `heard + missed` is
+     * under `minReachChecks`, and when `senderEvidence` is `EVIDENCE_NEVER`: unknown,
+     * not zero.
+     */
+    shareDelivered: number | null;
+    /**
+     * Checks with no known outcome. Not misses.
+     */
+    unknown: number;
+};
+
+/**
+ * MeshDeliveryReceiver is one gateway radio and what it heard.
+ */
+export type V1MeshDeliveryReceiver = {
+    /**
+     * Buckets in which the radio has at least one hour on record, oldest
+     * first. A missing bucket is time it was not listening, or not known to be.
+     */
+    buckets: Array<V1MeshDeliveryBucket>;
+    /**
+     * The radio's mesh node id, `meshcore:{public key}`: fetch it at
+     * `GET /api/v1/events/{id}`.
+     */
+    id: string;
+    /**
+     * The start of the newest whole hour the radio has on record before
+     * `stream.rolledUpThrough`, however long ago, in the window or not. Never
+     * the hour in progress. With no buckets, this is how long it has been
+     * silent.
+     */
+    lastHeardHour: string | null;
+    /**
+     * The node's advertised name. Never a gateway's name.
+     */
+    name: string;
+    /**
+     * Ids of the places the node attaches to; empty when it shares no
+     * position.
+     */
+    placeIds: Array<string>;
+};
+
+/**
+ * MeshDeliveryScope says which receivers a request's `place` kept.
+ */
+export type V1MeshDeliveryScope = {
+    /**
+     * `ALL`, `ATTACHED` or `RADIUS`.
+     */
+    kind: V1MeshDeliveryScopeKind;
+    /**
+     * `RADIUS` only: the radius used, in kilometres. `null` otherwise.
+     */
+    radiusKm: number | null;
+};
+
+/**
+ * MeshDeliveryScopeKind is how receivers were chosen for a request.
+ *
+ * - MESH_DELIVERY_SCOPE_KIND_UNSPECIFIED: Never returned.
+ * - ALL: No `place`: every listed receiver.
+ * - ATTACHED: `place` is an area, county or highway: the receivers whose mesh node
+ * attaches to it, as `GET /api/v1/events?layer=MESH&place=` does.
+ * - RADIUS: `place` is a point (a town): the receivers whose mesh node's shared
+ * position is within `radiusKm` of it.
+ */
+export type V1MeshDeliveryScopeKind = 'MESH_DELIVERY_SCOPE_KIND_UNSPECIFIED' | 'ALL' | 'ATTACHED' | 'RADIUS' | UnknownEnumValue;
+
+/**
+ * MeshDeliveryStream says how current the heard record is.
+ */
+export type V1MeshDeliveryStream = {
+    /**
+     * When the Grid last stored a stretch of listening from any receiver.
+     * `null` when it holds none from the last few days (the raw record's
+     * retention): nothing is reporting, or reporting is switched off.
+     */
+    lastReceivedAt: string | null;
+    /**
+     * The hourly figures are computed for every hour before this one, from
+     * what had arrived when they were (about once an hour). Hours from it on
+     * are never in an answer. `null` when they have never been computed.
+     */
+    rolledUpThrough: string | null;
+};
+
+/**
  * MeshDetail is the MESH detail block, for one MeshCore radio node, keyed by its
  * Ed25519 public key.
  *
@@ -2754,6 +3521,320 @@ export type V1MeshDetail = {
 };
 
 /**
+ * MeshPacket is one broadcast packet as SIERRA's gateway radios recorded it:
+ * its header, never its content or its sender.
+ */
+export type V1MeshPacket = {
+    /**
+     * Set for `RADIO_CHECK` only.
+     */
+    check: V1MeshPacketCheck | null;
+    /**
+     * `true` when this hash has more records than one request reads (1,000:
+     * one packet repeated over and over, which a flood does not do). The
+     * entry is then cut from the newest 1,000 up to its place in the list:
+     * `firstHeardAt`, `receivers` and `maxHops`, and on the detail `copies`
+     * and `links`, describe those records only, and the entry can differ
+     * from one page to the next.
+     */
+    copiesCapped: boolean;
+    /**
+     * When the first listed radio recorded it, by the relay's clock. With
+     * `hash` it names the packet: pass it as `at` to fetch this one when the
+     * hash was heard more than once.
+     */
+    firstHeardAt: string;
+    /**
+     * The packet's hash as the firmware computes it, 16 hex characters: the
+     * same at every radio that receives the packet. Any radio in range sees
+     * it.
+     */
+    hash: string;
+    /**
+     * What it is.
+     */
+    kind: V1MeshPacketKind;
+    /**
+     * The most repeaters any recorded copy had come through. `null` when it
+     * was not flooded. 0 means every copy was heard straight from the sender.
+     * It is how far the packet is KNOWN to have gone, among radios SIERRA
+     * hears with: it may have gone further.
+     */
+    maxHops: number | null;
+    /**
+     * How many listed radios recorded it, within 10 minutes of the first. On
+     * a radio check the sending radio is not one of them.
+     */
+    receivers: number;
+    /**
+     * How it was sent.
+     */
+    route: V1MeshPacketRoute;
+};
+
+/**
+ * MeshPacketCheck names the radio check a packet is.
+ */
+export type V1MeshPacketCheck = {
+    /**
+     * The relay's id for the check.
+     */
+    id: string;
+    /**
+     * The sending radio, when it is a listed one; `null` otherwise.
+     */
+    sender: V1MeshPacketNode | null;
+    /**
+     * When the sending radio was given the message.
+     */
+    sentAt: string;
+};
+
+/**
+ * MeshPacketCopy is one radio's record of a packet: its first copy, when it
+ * recorded several.
+ */
+export type V1MeshPacketCopy = {
+    /**
+     * When it recorded its first copy.
+     */
+    heardAt: string;
+    /**
+     * How many repeaters that copy had come through; 0 is straight from the
+     * sender. `null` when the packet was not flooded.
+     */
+    hops: number | null;
+    /**
+     * `true` when its first copy came more than 60 seconds after the
+     * packet's first: it arrived late (a slow or congested repeater), which
+     * still counts as received.
+     */
+    late: boolean;
+    /**
+     * Those repeaters, first repeater first; empty with no hops.
+     */
+    path: Array<V1MeshPacketHop>;
+    /**
+     * The receiving radio.
+     */
+    radio: V1MeshPacketNode;
+    /**
+     * Received signal strength of that copy, dBm.
+     */
+    rssi: number;
+    /**
+     * Signal-to-noise ratio of that copy, dB.
+     */
+    snr: number;
+    /**
+     * How many copies the radio recorded in all (the same packet arriving
+     * again through other repeaters). Their paths are in `links`.
+     */
+    timesHeard: number;
+};
+
+/**
+ * MeshPacketDetail is one packet and each gateway radio's record of it.
+ */
+export type V1MeshPacketDetail = {
+    /**
+     * One entry per listed radio that recorded it, earliest first.
+     */
+    copies: Array<V1MeshPacketCopy>;
+    /**
+     * The hops the recorded paths show, most seen first: repeater to
+     * repeater, and last repeater to receiving radio. Nothing leads from the
+     * sender, which is not known; a copy with no hops adds no link.
+     */
+    links: Array<V1MeshPacketLink>;
+    /**
+     * Listed radios that have no copy within 10 minutes of `firstHeardAt`
+     * and were listening through the 60 seconds from it, with a whole record
+     * of them. On a radio check the sending radio is in neither list.
+     */
+    notHeard: Array<V1MeshPacketNode>;
+    /**
+     * The packet, as `GET /api/v1/mesh/packets` lists it.
+     */
+    packet: V1MeshPacket;
+    /**
+     * Listed radios for which nothing can be said: not listening then, or a
+     * record of that minute that is incomplete. Not missed: unknown. Only
+     * radios with an hour on record in the last 7 days: one silent for
+     * longer is left out, not listed as unknown for ever.
+     */
+    unknown: Array<V1MeshPacketNode>;
+};
+
+/**
+ * MeshPacketHop is one repeater on a path, as the packet names it.
+ */
+export type V1MeshPacketHop = {
+    /**
+     * How many repeaters among the mesh nodes the events route serves carry
+     * the prefix: 0 when none does, 2 or more when it is ambiguous. A 1-byte prefix is never named,
+     * whatever this says. 1 for a receiving radio.
+     */
+    candidates: number;
+    /**
+     * The node, when the prefix is at least 2 bytes and exactly one known
+     * repeater carries it (or, at the end of a link, the receiving radio).
+     * `null` otherwise. An inference, see `GetMeshPacket`.
+     */
+    node: V1MeshPacketNode | null;
+    /**
+     * The repeater's key prefix as carried in the packet, hex (2 to 6
+     * characters). Empty for a receiving radio at the end of a link.
+     */
+    prefix: string;
+};
+
+/**
+ * MeshPacketKind is what a listed packet is. Only broadcasts have a kind
+ * here: a packet addressed to one node is never listed.
+ *
+ * - MESH_PACKET_KIND_UNSPECIFIED: On a request: every kind. Never returned.
+ * - ADVERT: A node's advert: its name, role and position, as it announces them.
+ * - CHANNEL_TEXT: A message on a channel. Its text is not held.
+ * - CHANNEL_DATA: Data on a channel (not text).
+ * - RADIO_CHECK: One of SIERRA's radio checks (a channel message the relay had a gateway
+ * radio send, see `reach` on `GET /api/v1/mesh/delivery`): the one kind
+ * whose sending radio is known, in `check`.
+ */
+export type V1MeshPacketKind = 'MESH_PACKET_KIND_UNSPECIFIED' | 'ADVERT' | 'CHANNEL_TEXT' | 'CHANNEL_DATA' | 'RADIO_CHECK' | UnknownEnumValue;
+
+/**
+ * MeshPacketLink is one hop the packet was recorded making.
+ */
+export type V1MeshPacketLink = {
+    /**
+     * How many recorded copies show this hop.
+     */
+    copies: number;
+    /**
+     * The repeater that sent it on.
+     */
+    from: V1MeshPacketHop;
+    /**
+     * `true` when both ends are repeaters that carry the same prefix (two
+     * consecutive hops of a path): two repeaters that share it, which cannot
+     * be told apart, so the link is from the prefix to itself.
+     */
+    samePrefix: boolean;
+    /**
+     * The repeater that took it next, or the receiving radio when
+     * `toReceiver`.
+     */
+    to: V1MeshPacketHop;
+    /**
+     * `true` when `to` is the gateway radio that recorded the copy.
+     */
+    toReceiver: boolean;
+};
+
+/**
+ * MeshPacketList is a page of packets, newest first.
+ */
+export type V1MeshPacketList = {
+    /**
+     * Start of what the answer covers: the requested start, or where the
+     * raw record starts when that is later (`keptSince`; before anything
+     * has been removed, the retention before now).
+     */
+    from: string;
+    /**
+     * The raw record is held from here on (about 7 days back); older packets
+     * are gone, not absent. `null` while nothing has been removed yet.
+     */
+    keptSince: string | null;
+    /**
+     * When `truncated`: the `before` of the next page. Empty otherwise.
+     * Opaque: pass it back as it is.
+     */
+    nextBefore: string;
+    /**
+     * Newest first, by `firstHeardAt`, then by `hash`.
+     */
+    packets: Array<V1MeshPacket>;
+    /**
+     * `true` when the page was cut because the request had read as many
+     * records as one request may, not because `limit` was reached: `packets`
+     * can then be short or empty. Nothing is lost: follow `nextBefore`.
+     */
+    scanLimited: boolean;
+    /**
+     * How radios were chosen for `place`.
+     */
+    scope: V1MeshDeliveryScope;
+    /**
+     * End of what the answer covers, exclusive; never later than now.
+     */
+    to: string;
+    /**
+     * `true` when the window holds more packets after these: ask again with
+     * `before` set to `nextBefore`.
+     */
+    truncated: boolean;
+};
+
+/**
+ * MeshPacketNode is a mesh node as `GET /api/v1/mesh/delivery` names a
+ * radio: fetch `id` at `GET /api/v1/events/{id}` for where it is.
+ */
+export type V1MeshPacketNode = {
+    /**
+     * `meshcore:{public key}`.
+     */
+    id: string;
+    /**
+     * The node's advertised name. Never a gateway's name.
+     */
+    name: string;
+    /**
+     * Ids of the places the node attaches to; empty when it shares no
+     * position.
+     */
+    placeIds: Array<string>;
+};
+
+/**
+ * MeshPacketRoute is how a packet was sent.
+ *
+ * - MESH_PACKET_ROUTE_UNSPECIFIED: Never returned.
+ * - FLOOD: Flooded: every repeater that hears it sends it on once, adding itself
+ * to the path.
+ * - NOT_FLOODED: Not flooded (a zero-hop advert, for one): heard without being repeated,
+ * so there are no hops to give.
+ */
+export type V1MeshPacketRoute = 'MESH_PACKET_ROUTE_UNSPECIFIED' | 'FLOOD' | 'NOT_FLOODED' | UnknownEnumValue;
+
+/**
+ * MeshPushedReading is telemetry a mesh node sent its monitor by itself.
+ */
+export type V1MeshPushedReading = {
+    /**
+     * When the monitor received it.
+     */
+    at: string;
+    /**
+     * Battery voltage in volts. `null` when this push did not carry it.
+     */
+    batteryVolts: number | null;
+    /**
+     * When the Grid first stored it.
+     */
+    receivedAt: string;
+    /**
+     * The monitor it was sent to (its registry id).
+     */
+    reporterId: string;
+    /**
+     * Temperature in degrees Celsius. `null` when this push did not carry it.
+     */
+    temperatureC: number | null;
+};
+
+/**
  * MeshReachability is an operator monitor's verdict on a node's admin interface,
  * smoothed so a marginal link does not flap.
  *
@@ -2762,6 +3843,30 @@ export type V1MeshDetail = {
  * - UNREACHABLE: A monitor has been failing to reach it for longer than its window.
  */
 export type V1MeshReachability = 'MESH_REACHABILITY_UNSPECIFIED' | 'REACHABLE' | 'UNREACHABLE' | UnknownEnumValue;
+
+/**
+ * MeshSenderEvidence says whether any radio has recorded a radio check this
+ * sender sent, as of the window's end (`to`), not of the time of the
+ * request: a window that ended before the sender was first recorded reads
+ * `EVIDENCE_NEVER`, with no share, however much later it is asked for.
+ * A check is looked for by a
+ * packet hash the relay works out from what the radio's firmware should
+ * transmit. If a firmware builds the packet differently, every receiver
+ * reads as having missed every check, exactly as if nobody could hear the
+ * radio. One record of one check by any radio, the sender's own included (a
+ * repeat of its packet coming back), shows the hash is right.
+ *
+ * - MESH_SENDER_EVIDENCE_UNSPECIFIED: Never returned.
+ * - EVIDENCE_NEVER: No radio has ever recorded a check of this sender. Its misses cannot be
+ * told from a wrongly worked-out hash, so `shareDelivered` is `null` from
+ * its first check on: unknown, not undelivered.
+ * - EVIDENCE_STALE: Its checks were recorded before, but none sent in the 30 days up to
+ * `to`. The hash was right then, so the share is given and the misses
+ * count: this is what a radio that stopped being heard looks like. The
+ * other reading, a firmware change since, cannot be ruled out.
+ * - EVIDENCE_CURRENT: A check it sent in the 30 days up to `to` was recorded by some radio.
+ */
+export type V1MeshSenderEvidence = 'MESH_SENDER_EVIDENCE_UNSPECIFIED' | 'EVIDENCE_NEVER' | 'EVIDENCE_STALE' | 'EVIDENCE_CURRENT' | UnknownEnumValue;
 
 /**
  * MeshTelemetry is a mesh node's volatile signal state and activity clocks. None
@@ -2869,6 +3974,20 @@ export type V1MeshTelemetryArchive = {
      * prefix).
      */
     node: string;
+    /**
+     * What the node sent its monitor by itself in the window (MeshCore 1.19
+     * telemetry push), oldest first; empty list for a node that sends none. A
+     * node sends one when its battery or temperature has moved, so the list has
+     * no cadence. These are not reads: they are never in `samples`, and
+     * `coverage`, `cadenceSeconds` and `reboots` do not count them. Draw them
+     * as extra points on a battery or temperature line.
+     */
+    pushed: Array<V1MeshPushedReading>;
+    /**
+     * True when the window held more pushed readings than the 20,000 one
+     * response carries; the list ends early.
+     */
+    pushedTruncated: boolean;
     /**
      * Sample times where the node's uptime went backwards, i.e. it rebooted. Every
      * counter restarts there, so break counter lines at these times. Empty list
@@ -3176,8 +4295,8 @@ export type V1RelatedEvent = {
      * The rule that matched, e.g. `fire-evacuation-named`,
      * `fire-evacuation-near`, `fire-outage-cause`, `fire-shutoff-near`,
      * `fire-road-named`, `weather-shutoff`, `weather-outage`, `weather-road`,
-     * `road-status-cause`, `road-chains`, `mesh-monitor-gateway`,
-     * `mesh-monitor-peer`.
+     * `road-status-cause`, `road-chains`, `mesh-neighbor`,
+     * `mesh-monitor-gateway`, `mesh-monitor-peer`.
      * New rules may appear; treat unknown names generically.
      */
     rule: string;
@@ -3196,12 +4315,12 @@ export type V1RelatedEventList = {
  *
  * - RELATION_CONTEXT: Coincidence in time and place worth showing as context; no link claimed
  * (an outage inside a High Wind Warning's area). For mesh nodes: two
- * repeaters read through the same gateway, or two gateways that read the
- * same repeater.
+ * gateways that read the same repeater.
  * - RELATION_LOW: Plausible from time and place alone (a shutoff near a burning fire).
  * - RELATION_MEDIUM: Time and place plus a corroborating fact (PG&E lists the cause as fire),
  * or the nearest fire to an evacuation zone issued soon after it started.
- * For mesh nodes: a gateway and a node read through it.
+ * For mesh nodes: a gateway and a node read through it, and two nodes with
+ * an observed link between them.
  * - RELATION_HIGH: A source names the other event (Cal OES notes name the fire).
  */
 export type V1RelationConfidence = 'RELATION_CONFIDENCE_UNSPECIFIED' | 'RELATION_CONTEXT' | 'RELATION_LOW' | 'RELATION_MEDIUM' | 'RELATION_HIGH' | UnknownEnumValue;
@@ -4025,6 +5144,15 @@ export type V1SummaryDomain = {
      */
     highestSeverity: 'INFO' | 'MINOR' | 'MODERATE' | 'SEVERE' | 'EXTREME' | UnknownEnumValue;
     /**
+     * `comms` only: how the place's gateway radios heard the mesh over the
+     * last 24 whole hours (`GET /api/v1/mesh/delivery?place=`, one `WINDOW`
+     * bucket). `null` on every other domain and when it is unknown: no
+     * receiver of the place could be compared with another. Never zero for
+     * unknown. It does not move `status`, `highestSeverity`, `activeCount` or
+     * the summary's `mode`, and it may be up to a minute old.
+     */
+    meshHeard: V1SummaryMeshHeard | null;
+    /**
      * The WORST source status across the domain's layers, so partial data never
      * presents as complete. A failing source with stored events reads STALE.
      */
@@ -4072,6 +5200,57 @@ export type V1SummaryDomainHeadline = {
      * The item's severity.
      */
     severity: 'INFO' | 'MINOR' | 'MODERATE' | 'SEVERE' | 'EXTREME' | UnknownEnumValue;
+};
+
+/**
+ * SummaryMeshHeard is the range of the shares heard by a place's gateway
+ * radios: of the flooded packets OTHER receivers heard while each was
+ * listening, the part it heard too. A low share with few others (see
+ * `comparedWith`) can mean they hear traffic this radio is not placed to
+ * hear, not that it is at fault. Present only when at least one of them has
+ * a share. A town takes the radios within 10 km of it.
+ */
+export type V1SummaryMeshHeard = {
+    /**
+     * The end of the newest hour in which one of those receivers was
+     * compared with another: how recent the comparison is. A radio can go on
+     * listening after the others stop, so older than a few hours means the
+     * figures describe the past, not that the place's radios are silent.
+     */
+    asOf: string;
+    /**
+     * The highest share among the place's receivers, 0 to 1.
+     */
+    best: number;
+    /**
+     * The fewest other receivers any of the shares was measured against.
+     * Against one or two, a share says little.
+     */
+    comparedWith: number;
+    /**
+     * The fewest hours, of the 24, that any of the shares rests on: the
+     * smallest count of hours in which one of those receivers was compared
+     * with another.
+     */
+    hoursCompared: number;
+    /**
+     * Hours, of the 24, in which at least one receiver of the place listened
+     * long enough to count.
+     */
+    hoursCounted: number;
+    /**
+     * The fewest packets from other receivers that any of the shares rests
+     * on (at least 20).
+     */
+    packetsCompared: number;
+    /**
+     * Receivers of the place with a share.
+     */
+    receivers: number;
+    /**
+     * The lowest. Equal to `best` with one receiver.
+     */
+    worst: number;
 };
 
 /**
@@ -5143,6 +6322,74 @@ export type GridServiceListHistoryResponses = {
 
 export type GridServiceListHistoryResponse = GridServiceListHistoryResponses[keyof GridServiceListHistoryResponses];
 
+export type GridServiceGetMeshDeliveryData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Window start, RFC 3339, moved back to the start of its hour. Default:
+         * 24 hours before `to`. At most 31 days before `to`.
+         */
+        from?: string;
+        /**
+         * Window end, RFC 3339, exclusive, moved back to the start of its hour.
+         * Default: now. Never later than the start of the hour in progress.
+         */
+        to?: string;
+        /**
+         * Optional place slug or id. Keeps the receivers of the place (see
+         * `scope` in the answer for how they were chosen) and answers `places`
+         * with that place alone. `activity` stays network-wide. A radio that
+         * shares no position is in no place.
+         */
+        place?: string;
+        /**
+         * Default: `HOUR` for a requested window of up to 72 hours, else `DAY`.
+         * `HOUR` is refused for a window over 7 days. Upper case names or the
+         * enum's numbers; `hour` is refused.
+         *
+         * - MESH_DELIVERY_BUCKET_SIZE_UNSPECIFIED: On a request: the default (`HOUR` for a requested window of up to 72
+         * hours, else `DAY`). Never returned.
+         * - HOUR: One bucket per hour. At most 7 days.
+         * - DAY: One bucket per UTC day. The first starts at `from`, not before it.
+         * - WINDOW: One bucket for the whole window.
+         */
+        bucket?: 'MESH_DELIVERY_BUCKET_SIZE_UNSPECIFIED' | 'HOUR' | 'DAY' | 'WINDOW';
+        /**
+         * For a `place` that is a point (a town): how far from it, in kilometres,
+         * a radio may be. Default 10, at most 50. Ignored for any other place.
+         */
+        radiusKm?: number;
+    };
+    url: '/api/v1/mesh/delivery';
+};
+
+export type GridServiceGetMeshDeliveryErrors = {
+    /**
+     * INVALID_ARGUMENT: `from` not before `to`; `bucket` not one of HOUR, DAY, WINDOW; `bucket=HOUR` over more than 7 days; or `radiusKm` outside 0 to 50.
+     */
+    400: RpcStatus;
+    /**
+     * NOT_FOUND: unknown `place`.
+     */
+    404: RpcStatus;
+    /**
+     * An unexpected error response.
+     */
+    default: RpcStatus;
+};
+
+export type GridServiceGetMeshDeliveryError = GridServiceGetMeshDeliveryErrors[keyof GridServiceGetMeshDeliveryErrors];
+
+export type GridServiceGetMeshDeliveryResponses = {
+    /**
+     * A successful response.
+     */
+    200: V1MeshDelivery;
+};
+
+export type GridServiceGetMeshDeliveryResponse = GridServiceGetMeshDeliveryResponses[keyof GridServiceGetMeshDeliveryResponses];
+
 export type ListMeshLinksData = {
     body?: never;
     headers?: {
@@ -5205,6 +6452,132 @@ export type ListMeshLinksResponses = {
 };
 
 export type ListMeshLinksResponse = ListMeshLinksResponses[keyof ListMeshLinksResponses];
+
+export type GridServiceListMeshPacketsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Window start, RFC 3339. Default: 24 hours before `to`. Moved up to
+         * `keptSince` when earlier.
+         */
+        from?: string;
+        /**
+         * Window end, RFC 3339, exclusive. Default: now.
+         */
+        to?: string;
+        /**
+         * Optional place slug or id: only packets a radio of the place recorded
+         * (chosen as on `GET /api/v1/mesh/delivery`, see `scope`). `receivers`
+         * still counts every listed radio.
+         */
+        place?: string;
+        /**
+         * For a `place` that is a point (a town): how far from it, in kilometres,
+         * a radio may be. Default 10, at most 50.
+         */
+        radiusKm?: number;
+        /**
+         * Optional: only this kind, by upper case name or number.
+         *
+         * - MESH_PACKET_KIND_UNSPECIFIED: On a request: every kind. Never returned.
+         * - ADVERT: A node's advert: its name, role and position, as it announces them.
+         * - CHANNEL_TEXT: A message on a channel. Its text is not held.
+         * - CHANNEL_DATA: Data on a channel (not text).
+         * - RADIO_CHECK: One of SIERRA's radio checks (a channel message the relay had a gateway
+         * radio send, see `reach` on `GET /api/v1/mesh/delivery`): the one kind
+         * whose sending radio is known, in `check`.
+         */
+        kind?: 'MESH_PACKET_KIND_UNSPECIFIED' | 'ADVERT' | 'CHANNEL_TEXT' | 'CHANNEL_DATA' | 'RADIO_CHECK';
+        /**
+         * Most entries to return. Default 100, at most 500 (more is read as 500).
+         */
+        limit?: number;
+        /**
+         * Continue a list: the `nextBefore` of the page before, with the same
+         * other parameters. Only entries after that point in the list's order
+         * (newest first, then by hash) are returned, so entries first heard in
+         * the same millisecond are neither repeated nor skipped.
+         */
+        before?: string;
+    };
+    url: '/api/v1/mesh/packets';
+};
+
+export type GridServiceListMeshPacketsErrors = {
+    /**
+     * INVALID_ARGUMENT: `from` not before `to`; `kind` not one of ADVERT, CHANNEL_TEXT, CHANNEL_DATA, RADIO_CHECK; `limit` negative; `before` not a `nextBefore` value; or `radiusKm` outside 0 to 50.
+     */
+    400: RpcStatus;
+    /**
+     * NOT_FOUND: unknown `place`.
+     */
+    404: RpcStatus;
+    /**
+     * DEADLINE_EXCEEDED: the list took longer than the route allows (5 seconds). Ask for a shorter window.
+     */
+    504: RpcStatus;
+    /**
+     * An unexpected error response.
+     */
+    default: RpcStatus;
+};
+
+export type GridServiceListMeshPacketsError = GridServiceListMeshPacketsErrors[keyof GridServiceListMeshPacketsErrors];
+
+export type GridServiceListMeshPacketsResponses = {
+    /**
+     * A successful response.
+     */
+    200: V1MeshPacketList;
+};
+
+export type GridServiceListMeshPacketsResponse = GridServiceListMeshPacketsResponses[keyof GridServiceListMeshPacketsResponses];
+
+export type GridServiceGetMeshPacketData = {
+    body?: never;
+    path: {
+        /**
+         * The packet's hash, 16 hex characters.
+         */
+        hash: string;
+    };
+    query?: {
+        /**
+         * Optional: the `firstHeardAt` of the packet wanted, when the hash was
+         * heard more than once (any time within the 10 minutes after it works).
+         * Default: the newest.
+         */
+        at?: string;
+    };
+    url: '/api/v1/mesh/packets/{hash}';
+};
+
+export type GridServiceGetMeshPacketErrors = {
+    /**
+     * NOT_FOUND: no broadcast packet with that hash is on record (at `at`, when given). Also the answer for the hash of a packet addressed to one node.
+     */
+    404: RpcStatus;
+    /**
+     * DEADLINE_EXCEEDED: the read took longer than the route allows (5 seconds).
+     */
+    504: RpcStatus;
+    /**
+     * An unexpected error response.
+     */
+    default: RpcStatus;
+};
+
+export type GridServiceGetMeshPacketError = GridServiceGetMeshPacketErrors[keyof GridServiceGetMeshPacketErrors];
+
+export type GridServiceGetMeshPacketResponses = {
+    /**
+     * A successful response.
+     */
+    200: V1MeshPacketDetail;
+};
+
+export type GridServiceGetMeshPacketResponse = GridServiceGetMeshPacketResponses[keyof GridServiceGetMeshPacketResponses];
 
 export type GetMeshPathData = {
     body?: never;

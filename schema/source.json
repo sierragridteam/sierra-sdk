@@ -1,6 +1,6 @@
 {
   "repository": "https://github.com/sierragridteam/sierra-data",
-  "commit": "59b32493cc68e3140f47391fcc7fba13fc508919",
+  "commit": "2b80b886564432574bad1b6f2716a499e62cb170",
   "path": "api/grid/v1/openapi.json",
-  "sha256": "c40516bacf2932356901d1cafd1e23f795e139f812567c6528274a831df8d8fe"
+  "sha256": "702a08660f9e4a16641c38ec6ebb0c4f16b5de8cb55c9bd3d5d3704173db55bd"
 }

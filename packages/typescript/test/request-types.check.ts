@@ -35,6 +35,11 @@ no<string extends NonNullable<EventQuery['geometryFormat']>?true:false>();
 no<string extends ElementOf<HistoryQuery['layer']>?true:false>();
 no<string extends ElementOf<SearchQuery['kind']>?true:false>();
 no<string extends MapLayer?true:false>();
+no<string extends NonNullable<NonNullable<T.GridServiceGetMeshDeliveryData['query']>['bucket']>?true:false>();
+no<string extends NonNullable<NonNullable<T.GridServiceListMeshPacketsData['query']>['kind']>?true:false>();
+// A bucket size or packet kind read from a response is open, like every response enum.
+const bucketSize:T.V1MeshDelivery['bucket']='WEEK';
+const packetKind:T.V1MeshPacket['kind']='BEACON';
 const api=createSierraClient();
 export const calls=[
  api.listEvents({layer:['MESH'],status:['ACTIVE'],geometryFormat:'OBJECT'}),
@@ -55,8 +60,17 @@ export const calls=[
  api.getEventHistory('id',{kind:['REVISION_FROM_THE_FUTURE']}),
  // @ts-expect-error unknown revision kind
  api.listHistory({from:'2026-11-06T00:00:00Z',to:'2026-11-07T00:00:00Z',kind:['REVISION_FROM_THE_FUTURE']}),
+ api.getMeshDelivery({bucket:'WINDOW',place:'ebbetts-pass',radiusKm:10}),
+ // @ts-expect-error unknown bucket size (lower case is refused by the API)
+ api.getMeshDelivery({bucket:'hour'}),
+ api.listMeshPackets({kind:'RADIO_CHECK',limit:100,before:'opaque'}),
+ // @ts-expect-error unknown packet kind
+ api.listMeshPackets({kind:'DIRECT_TEXT'}),
+ api.getMeshPacket('a1a1a1a1a1a1a1a1',{at:'2026-11-07T11:40:00Z'}),
+ // @ts-expect-error the hash is required
+ api.getMeshPacket(),
  api.getMapLayer('ebbetts-pass','mesh_node'),
  // @ts-expect-error unknown map layer
  api.getMapLayer('ebbetts-pass','layer_from_the_future'),
 ];
-export const values=[known,sourceId,kind,entry,severity,wrong,geometry];
+export const values=[known,sourceId,kind,entry,severity,wrong,geometry,bucketSize,packetKind];
