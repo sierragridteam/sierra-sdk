@@ -67,6 +67,17 @@ export const calls=[
  // @ts-expect-error unknown packet kind
  api.listMeshPackets({kind:'DIRECT_TEXT'}),
  api.getMeshPacket('a1a1a1a1a1a1a1a1',{at:'2026-11-07T11:40:00Z'}),
+ api.listMeshPackets({channel:'#fire',hasMessage:true}),
+ api.listMeshMessages({channel:'Public',limit:50,before:'opaque',place:'arnold',radiusKm:10}),
+ // @ts-expect-error messages are text only: there is no kind filter
+ api.listMeshMessages({kind:'CHANNEL_TEXT'}),
+ api.getMeshHeardFrom({place:'ebbetts-pass'}),
+ api.getMeshAdvertReach({limit:10}),
+ api.getMeshReachOf({node:'meshcore:'+'1'.repeat(64)}),
+ // @ts-expect-error the node is required, though the API's description declares the parameter optional
+ api.getMeshReachOf({}),
+ // @ts-expect-error reach-of asks every listed radio: it takes no place
+ api.getMeshReachOf({node:'1'.repeat(64),place:'arnold'}),
  // @ts-expect-error the hash is required
  api.getMeshPacket(),
  api.getMapLayer('ebbetts-pass','mesh_node'),

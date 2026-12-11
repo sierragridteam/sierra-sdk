@@ -4,8 +4,8 @@ import * as z from 'zod';
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client/index.js';
 import { client } from './client.gen.js';
-import type { GetMapLayerData, GetMapLayerErrors, GetMapLayerResponses, GetMeshPathData, GetMeshPathErrors, GetMeshPathResponses, GridServiceGetConditionsData, GridServiceGetConditionsErrors, GridServiceGetConditionsResponses, GridServiceGetEventData, GridServiceGetEventErrors, GridServiceGetEventHistoryData, GridServiceGetEventHistoryErrors, GridServiceGetEventHistoryResponses, GridServiceGetEventResponses, GridServiceGetEventSamplesData, GridServiceGetEventSamplesErrors, GridServiceGetEventSamplesResponses, GridServiceGetEventTimelineData, GridServiceGetEventTimelineErrors, GridServiceGetEventTimelineResponses, GridServiceGetMeshDeliveryData, GridServiceGetMeshDeliveryErrors, GridServiceGetMeshDeliveryResponses, GridServiceGetMeshPacketData, GridServiceGetMeshPacketErrors, GridServiceGetMeshPacketResponses, GridServiceGetMeshTelemetryData, GridServiceGetMeshTelemetryErrors, GridServiceGetMeshTelemetryResponses, GridServiceGetPlaceData, GridServiceGetPlaceErrors, GridServiceGetPlaceResponses, GridServiceGetPlaceSummaryData, GridServiceGetPlaceSummaryErrors, GridServiceGetPlaceSummaryResponses, GridServiceGetRoadHistoryData, GridServiceGetRoadHistoryErrors, GridServiceGetRoadHistoryResponses, GridServiceGetStatsData, GridServiceGetStatsErrors, GridServiceGetStatsResponses, GridServiceListCamerasData, GridServiceListCamerasErrors, GridServiceListCamerasResponses, GridServiceListEventsData, GridServiceListEventsErrors, GridServiceListEventsResponses, GridServiceListHistoryData, GridServiceListHistoryErrors, GridServiceListHistoryResponses, GridServiceListMeshPacketsData, GridServiceListMeshPacketsErrors, GridServiceListMeshPacketsResponses, GridServiceListPlacesData, GridServiceListPlacesErrors, GridServiceListPlacesResponses, GridServiceListRelatedEventsData, GridServiceListRelatedEventsErrors, GridServiceListRelatedEventsResponses, GridServiceListScannersData, GridServiceListScannersErrors, GridServiceListScannersResponses, GridServiceListSourcesData, GridServiceListSourcesErrors, GridServiceListSourcesResponses, GridServiceResolvePlaceData, GridServiceResolvePlaceErrors, GridServiceResolvePlaceResponses, GridServiceSearchData, GridServiceSearchErrors, GridServiceSearchResponses, ListMeshLinksData, ListMeshLinksErrors, ListMeshLinksResponses } from './types.gen.js';
-import { zGetMapLayerHeaders, zGetMapLayerPath, zGetMapLayerQuery, zGetMapLayerResponse, zGetMeshPathHeaders, zGetMeshPathQuery, zGetMeshPathResponse, zGridServiceGetConditionsQuery, zGridServiceGetConditionsResponse, zGridServiceGetEventHistoryPath, zGridServiceGetEventHistoryQuery, zGridServiceGetEventHistoryResponse, zGridServiceGetEventPath, zGridServiceGetEventQuery, zGridServiceGetEventResponse, zGridServiceGetEventSamplesPath, zGridServiceGetEventSamplesQuery, zGridServiceGetEventSamplesResponse, zGridServiceGetEventTimelinePath, zGridServiceGetEventTimelineResponse, zGridServiceGetMeshDeliveryQuery, zGridServiceGetMeshDeliveryResponse, zGridServiceGetMeshPacketPath, zGridServiceGetMeshPacketQuery, zGridServiceGetMeshPacketResponse, zGridServiceGetMeshTelemetryQuery, zGridServiceGetMeshTelemetryResponse, zGridServiceGetPlacePath, zGridServiceGetPlaceQuery, zGridServiceGetPlaceResponse, zGridServiceGetPlaceSummaryPath, zGridServiceGetPlaceSummaryResponse, zGridServiceGetRoadHistoryPath, zGridServiceGetRoadHistoryQuery, zGridServiceGetRoadHistoryResponse, zGridServiceGetStatsQuery, zGridServiceGetStatsResponse, zGridServiceListCamerasQuery, zGridServiceListCamerasResponse, zGridServiceListEventsQuery, zGridServiceListEventsResponse, zGridServiceListHistoryQuery, zGridServiceListHistoryResponse, zGridServiceListMeshPacketsQuery, zGridServiceListMeshPacketsResponse, zGridServiceListPlacesQuery, zGridServiceListPlacesResponse, zGridServiceListRelatedEventsPath, zGridServiceListRelatedEventsResponse, zGridServiceListScannersQuery, zGridServiceListScannersResponse, zGridServiceListSourcesResponse, zGridServiceResolvePlaceQuery, zGridServiceResolvePlaceResponse, zGridServiceSearchQuery, zGridServiceSearchResponse, zListMeshLinksHeaders, zListMeshLinksQuery, zListMeshLinksResponse } from './zod.gen.js';
+import type { GetMapLayerData, GetMapLayerErrors, GetMapLayerResponses, GetMeshPathData, GetMeshPathErrors, GetMeshPathResponses, GridServiceGetConditionsData, GridServiceGetConditionsErrors, GridServiceGetConditionsResponses, GridServiceGetEventData, GridServiceGetEventErrors, GridServiceGetEventHistoryData, GridServiceGetEventHistoryErrors, GridServiceGetEventHistoryResponses, GridServiceGetEventResponses, GridServiceGetEventSamplesData, GridServiceGetEventSamplesErrors, GridServiceGetEventSamplesResponses, GridServiceGetEventTimelineData, GridServiceGetEventTimelineErrors, GridServiceGetEventTimelineResponses, GridServiceGetMeshAdvertReachData, GridServiceGetMeshAdvertReachErrors, GridServiceGetMeshAdvertReachResponses, GridServiceGetMeshDeliveryData, GridServiceGetMeshDeliveryErrors, GridServiceGetMeshDeliveryResponses, GridServiceGetMeshHeardFromData, GridServiceGetMeshHeardFromErrors, GridServiceGetMeshHeardFromResponses, GridServiceGetMeshPacketData, GridServiceGetMeshPacketErrors, GridServiceGetMeshPacketResponses, GridServiceGetMeshReachOfData, GridServiceGetMeshReachOfErrors, GridServiceGetMeshReachOfResponses, GridServiceGetMeshTelemetryData, GridServiceGetMeshTelemetryErrors, GridServiceGetMeshTelemetryResponses, GridServiceGetPlaceData, GridServiceGetPlaceErrors, GridServiceGetPlaceResponses, GridServiceGetPlaceSummaryData, GridServiceGetPlaceSummaryErrors, GridServiceGetPlaceSummaryResponses, GridServiceGetRoadHistoryData, GridServiceGetRoadHistoryErrors, GridServiceGetRoadHistoryResponses, GridServiceGetStatsData, GridServiceGetStatsErrors, GridServiceGetStatsResponses, GridServiceListCamerasData, GridServiceListCamerasErrors, GridServiceListCamerasResponses, GridServiceListEventsData, GridServiceListEventsErrors, GridServiceListEventsResponses, GridServiceListHistoryData, GridServiceListHistoryErrors, GridServiceListHistoryResponses, GridServiceListMeshMessagesData, GridServiceListMeshMessagesErrors, GridServiceListMeshMessagesResponses, GridServiceListMeshPacketsData, GridServiceListMeshPacketsErrors, GridServiceListMeshPacketsResponses, GridServiceListPlacesData, GridServiceListPlacesErrors, GridServiceListPlacesResponses, GridServiceListRelatedEventsData, GridServiceListRelatedEventsErrors, GridServiceListRelatedEventsResponses, GridServiceListScannersData, GridServiceListScannersErrors, GridServiceListScannersResponses, GridServiceListSourcesData, GridServiceListSourcesErrors, GridServiceListSourcesResponses, GridServiceResolvePlaceData, GridServiceResolvePlaceErrors, GridServiceResolvePlaceResponses, GridServiceSearchData, GridServiceSearchErrors, GridServiceSearchResponses, ListMeshLinksData, ListMeshLinksErrors, ListMeshLinksResponses } from './types.gen.js';
+import { zGetMapLayerHeaders, zGetMapLayerPath, zGetMapLayerQuery, zGetMapLayerResponse, zGetMeshPathHeaders, zGetMeshPathQuery, zGetMeshPathResponse, zGridServiceGetConditionsQuery, zGridServiceGetConditionsResponse, zGridServiceGetEventHistoryPath, zGridServiceGetEventHistoryQuery, zGridServiceGetEventHistoryResponse, zGridServiceGetEventPath, zGridServiceGetEventQuery, zGridServiceGetEventResponse, zGridServiceGetEventSamplesPath, zGridServiceGetEventSamplesQuery, zGridServiceGetEventSamplesResponse, zGridServiceGetEventTimelinePath, zGridServiceGetEventTimelineResponse, zGridServiceGetMeshAdvertReachQuery, zGridServiceGetMeshAdvertReachResponse, zGridServiceGetMeshDeliveryQuery, zGridServiceGetMeshDeliveryResponse, zGridServiceGetMeshHeardFromQuery, zGridServiceGetMeshHeardFromResponse, zGridServiceGetMeshPacketPath, zGridServiceGetMeshPacketQuery, zGridServiceGetMeshPacketResponse, zGridServiceGetMeshReachOfQuery, zGridServiceGetMeshReachOfResponse, zGridServiceGetMeshTelemetryQuery, zGridServiceGetMeshTelemetryResponse, zGridServiceGetPlacePath, zGridServiceGetPlaceQuery, zGridServiceGetPlaceResponse, zGridServiceGetPlaceSummaryPath, zGridServiceGetPlaceSummaryResponse, zGridServiceGetRoadHistoryPath, zGridServiceGetRoadHistoryQuery, zGridServiceGetRoadHistoryResponse, zGridServiceGetStatsQuery, zGridServiceGetStatsResponse, zGridServiceListCamerasQuery, zGridServiceListCamerasResponse, zGridServiceListEventsQuery, zGridServiceListEventsResponse, zGridServiceListHistoryQuery, zGridServiceListHistoryResponse, zGridServiceListMeshMessagesQuery, zGridServiceListMeshMessagesResponse, zGridServiceListMeshPacketsQuery, zGridServiceListMeshPacketsResponse, zGridServiceListPlacesQuery, zGridServiceListPlacesResponse, zGridServiceListRelatedEventsPath, zGridServiceListRelatedEventsResponse, zGridServiceListScannersQuery, zGridServiceListScannersResponse, zGridServiceListSourcesResponse, zGridServiceResolvePlaceQuery, zGridServiceResolvePlaceResponse, zGridServiceSearchQuery, zGridServiceSearchResponse, zListMeshLinksHeaders, zListMeshLinksQuery, zListMeshLinksResponse } from './zod.gen.js';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -309,6 +309,55 @@ export const gridServiceListHistory = <ThrowOnError extends boolean = false>(opt
 });
 
 /**
+ * GetMeshAdvertReach answers "which nodes are heard most widely": the mesh
+ * nodes whose adverts the listed gateway radios recorded in a window,
+ * each with how many of those radios recorded one, most radios first.
+ *
+ * An advert is how a node announces itself: it is sent in the clear and
+ * carries the node's public key and a signature, which the gateway's
+ * software checks. So, unlike a path prefix, this names the node that
+ * sent the packet, for certain. Only nodes
+ * `GET /api/v1/events?layer=MESH` serves are listed and counted.
+ *
+ * What it measures is being HEARD: that a radio recorded a node's advert
+ * says the node's signal reached it, directly (`hopsMin` 0) or through
+ * repeaters. It says nothing of the other direction, and a node that
+ * rarely adverts is counted less than it is heard. A radio only records
+ * while nobody is using its gateway, so a node missing here was not
+ * necessarily out of reach. Adverts only: no message, channel or direct,
+ * is read for this.
+ *
+ * This is not the `reach` of `GET /api/v1/mesh/delivery`, which is
+ * about SIERRA's own radio checks: whether a test message one gateway
+ * radio sent arrived at the others.
+ *
+ * The window is whole hours of the raw record, shortened when it holds
+ * more records than one request reads (`windowShortened`), as on
+ * `GET /api/v1/mesh/heard-from`.
+ *
+ * **Under load this answers 503, and answers are kept per window.** It
+ * reads every record of its window, so the server computes at most two
+ * such summaries at a time (heard-from and advert-reach together) and
+ * answers `503` with `Retry-After` to a request that would wait: wait
+ * that long and ask again. An answer is kept about a minute for the same
+ * radios and the same whole-hour window, and identical requests share
+ * one computation. So ask for the default window (leave `from` and `to`
+ * out: the 24 whole hours before the current hour), or for bounds on the
+ * hour: every client that does gets the kept answer, where each window
+ * of its own is computed afresh and is the first to be refused.
+ */
+export const gridServiceGetMeshAdvertReach = <ThrowOnError extends boolean = false>(options?: Options<GridServiceGetMeshAdvertReachData, ThrowOnError>): RequestResult<GridServiceGetMeshAdvertReachResponses, GridServiceGetMeshAdvertReachErrors, ThrowOnError> => (options?.client ?? client).get<GridServiceGetMeshAdvertReachResponses, GridServiceGetMeshAdvertReachErrors, ThrowOnError>({
+    requestValidator: async (data) => await z.object({
+        body: z.never().optional(),
+        path: z.never().optional(),
+        query: zGridServiceGetMeshAdvertReachQuery.optional()
+    }).parseAsync(data),
+    responseValidator: async (data) => await zGridServiceGetMeshAdvertReachResponse.parseAsync(data),
+    url: '/api/v1/mesh/advert-reach',
+    ...options
+});
+
+/**
  * How much of what the mesh's other gateway radios hear each one hears.
  *
  * Gateway radios record every packet they receive while nobody is using
@@ -390,6 +439,82 @@ export const gridServiceGetMeshDelivery = <ThrowOnError extends boolean = false>
 });
 
 /**
+ * GetMeshHeardFrom answers "which nodes does each gateway radio hear
+ * directly": for each listed radio, the key prefixes its copies of
+ * broadcast packets last came through, counted over a window of the raw
+ * record.
+ *
+ * A flooded packet carries the key prefix of every repeater that
+ * forwarded it, and the LAST one is the repeater whose transmission the
+ * radio received: a radio link that worked, in that direction, with the
+ * signal it arrived at. A copy with no hops was received from the
+ * packet's sender itself, which the Grid never knows: those are one row,
+ * `fromSender`, not a node.
+ *
+ * A row is a PREFIX, not a node. Packets carry 1, 2 or 3 bytes of a
+ * repeater's key, as the sender's firmware chose, so one repeater can
+ * appear under several rows (`e1`, `e11a`, `e11a04`), and a 1-byte row
+ * can be several repeaters taken together. `node` is set only where the
+ * packet route would name the hop: 2 bytes or more and exactly one mesh
+ * node the events route serves; otherwise `null`, with `candidates`
+ * saying how many do. A name is an inference. The rows are not merged
+ * by node: add them up yourself only where `node` is set.
+ *
+ * What is counted: copies of the kinds `GET /api/v1/mesh/packets` lists
+ * (adverts, channel text, channel data; never a packet addressed to one
+ * node), so a row names a repeater or nobody: never a sender, never a
+ * recipient. Left out: a copy routed direct that still carries a path
+ * (the route ahead of it, not where it came from), and a radio's record
+ * of a radio check it sent itself.
+ *
+ * A packet is a hash, once per radio in the window: `packets` counts the
+ * packets whose FIRST copy at the radio came by that row (the earliest;
+ * then the fewest hops), so a radio's rows add up to its `packets`;
+ * `copies` counts every copy, repeats through other repeaters included.
+ * The figures are close to what the packets route lists but not the
+ * same count: there a hash heard again more than 10 minutes later is a
+ * second packet, here it is the same one; there a hash recorded more
+ * than 1,000 times is shown in pieces (`copiesCapped`), here every
+ * record of it is counted.
+ *
+ * A row is what the radio RECEIVED. A prefix missing from a radio's rows
+ * was not heard as a last hop in the window: the node's packets may have
+ * arrived through another repeater first, or the radio was off (a radio
+ * with nothing recorded in the window is not in the answer;
+ * `GET /api/v1/mesh/delivery` says when each was listening). It says
+ * nothing about the other direction.
+ *
+ * The window is whole hours of the raw record (about 7 days,
+ * `keptSince`): `from` and `to` are moved down to the hour, so the hour
+ * in progress is not answered, and the answer's `from` and `to` say what
+ * was covered. One request reads a bounded number of records: when the
+ * radios in scope recorded more in the window, `from` is moved later and
+ * `windowShortened` says so. Each radio lists at most 50 rows, most
+ * packets first.
+ *
+ * **Under load this answers 503, and answers are kept per window.** It
+ * reads every record of its window, so the server computes at most two
+ * such summaries at a time (heard-from and advert-reach together) and
+ * answers `503` with `Retry-After` to a request that would wait: wait
+ * that long and ask again. An answer is kept about a minute for the same
+ * radios and the same whole-hour window, and identical requests share
+ * one computation. So ask for the default window (leave `from` and `to`
+ * out: the 24 whole hours before the current hour), or for bounds on the
+ * hour: every client that does gets the kept answer, where each window
+ * of its own is computed afresh and is the first to be refused.
+ */
+export const gridServiceGetMeshHeardFrom = <ThrowOnError extends boolean = false>(options?: Options<GridServiceGetMeshHeardFromData, ThrowOnError>): RequestResult<GridServiceGetMeshHeardFromResponses, GridServiceGetMeshHeardFromErrors, ThrowOnError> => (options?.client ?? client).get<GridServiceGetMeshHeardFromResponses, GridServiceGetMeshHeardFromErrors, ThrowOnError>({
+    requestValidator: async (data) => await z.object({
+        body: z.never().optional(),
+        path: z.never().optional(),
+        query: zGridServiceGetMeshHeardFromQuery.optional()
+    }).parseAsync(data),
+    responseValidator: async (data) => await zGridServiceGetMeshHeardFromResponse.parseAsync(data),
+    url: '/api/v1/mesh/heard-from',
+    ...options
+});
+
+/**
  * The MeshCore relay topology, as an edge list
  *
  * Every undirected relay link observed within `window`, mesh-wide (not
@@ -429,6 +554,76 @@ export const listMeshLinks = <ThrowOnError extends boolean = false>(options?: Op
 });
 
 /**
+ * ListMeshMessages lists the text messages heard on the public channels
+ * this server publishes, newest first, each with how far it went: which
+ * gateway radios received it and over how many hops. A conversation
+ * view of the same record `GET /api/v1/mesh/packets` lists; `hash` opens
+ * a message's packet at `GET /api/v1/mesh/packets/{hash}`.
+ *
+ * **What is published of a message, and what never is.** Only the text
+ * messages of the PUBLIC channels this server lists (`channels` on
+ * `GET /api/v1/mesh/messages`): the firmware's built-in `Public` channel
+ * and hashtag channels, whose keys anyone has. Never a private channel's
+ * messages and never a direct message: the server itself only accepts
+ * a plaintext that, sealed with a listed PUBLIC channel's key, is the
+ * packet the record is of, so nothing else can be held. **A sender name is whatever was typed into
+ * the radio that sent the message. It is not verified and proves nothing
+ * about who sent it**: anyone can send under any name. The text is a
+ * stranger's too: show both as plain text, escaped, never as markup.
+ * Characters a reader cannot see (control and format characters, among
+ * them the ones that reverse a text's direction and zero-width ones)
+ * are taken out before a message is kept; everything visible is served
+ * as it was sent.
+ *
+ * **What is proved, and what is not.** The server does not take a
+ * gateway's word for a text: a gateway reports the message's decrypted
+ * plaintext, and the server seals it again with the public channel's key
+ * and keeps it only if that is the packet whose hash the record gives.
+ * So the text served is what a packet with this hash says, and the name
+ * and the time are read from the same plaintext. Three limits:
+ * (1) a channel's key is public, so this cannot show the packet was ever
+ * on the air: a gateway host can make one up, as anyone with a radio can
+ * transmit one. `corroboratedBy` is how many listed gateway radios
+ * reported the same text themselves; **a message with 1 rests on that
+ * one host** (and the hash check). (2) A packet hash is 8 bytes: two
+ * different texts with one hash can be made with about 2^32 work, and a
+ * chosen text under one of N recorded hashes with about 2^64/N. When two
+ * different texts are verified for one hash the message is withheld
+ * from every route (its packet stays listed, without `message`).
+ * (3) Hops, path, signal, times and which radio received a packet are
+ * each gateway's own report, checked by nobody.
+ *
+ * A message is listed once, where its packet was first heard: the copies
+ * of its hash from the first listed radio's up to 10 minutes after it.
+ * `receivers` are the listed radios that recorded it then, each with its
+ * first copy. A radio that is not there may not have been listening: the
+ * packet's detail says which radios were listening and have no copy, and
+ * for which nothing can be said. A message that only radios which are
+ * not listed recorded is not listed.
+ *
+ * What is NOT here: messages nobody's gateway heard, messages heard
+ * while a gateway was in use by its host (nothing is recorded then), the
+ * messages of a gateway whose host does not share messages unless
+ * another gateway heard them too, and anything older than the raw record
+ * (about 7 days, `keptSince`). So a quiet channel here is not proof of a
+ * quiet channel on the air.
+ *
+ * Paging is the packet list's: when `truncated`, pass `nextBefore` back
+ * as `before` with the same other parameters; a page can be short or
+ * empty and still `truncated` (`scanLimited`).
+ */
+export const gridServiceListMeshMessages = <ThrowOnError extends boolean = false>(options?: Options<GridServiceListMeshMessagesData, ThrowOnError>): RequestResult<GridServiceListMeshMessagesResponses, GridServiceListMeshMessagesErrors, ThrowOnError> => (options?.client ?? client).get<GridServiceListMeshMessagesResponses, GridServiceListMeshMessagesErrors, ThrowOnError>({
+    requestValidator: async (data) => await z.object({
+        body: z.never().optional(),
+        path: z.never().optional(),
+        query: zGridServiceListMeshMessagesQuery.optional()
+    }).parseAsync(data),
+    responseValidator: async (data) => await zGridServiceListMeshMessagesResponse.parseAsync(data),
+    url: '/api/v1/mesh/messages',
+    ...options
+});
+
+/**
  * ListMeshPackets lists single packets SIERRA's gateway radios recorded,
  * newest first: a diagnostic for seeing how far one broadcast went. Follow
  * a `hash` to `GET /api/v1/mesh/packets/{hash}` for each radio's copy.
@@ -441,9 +636,27 @@ export const listMeshLinks = <ThrowOnError extends boolean = false>(options?: Op
  *
  * What an entry is: a packet's header as a radio in range receives it
  * (its hash, kind and route), when the first gateway radio recorded it
- * and how many did. Never its content, and never who sent it: the Grid
- * does not hold either. A channel packet's text is encrypted to the
- * channel and is not stored.
+ * and how many did. Its content and its sender are not held, with two
+ * exceptions, each of them something any radio in range can read: an
+ * advert says which node it announces (`sender`), and a text message on
+ * one of the listed public channels carries its text and the sender's
+ * name as typed (`message`). Every other channel packet is encrypted to
+ * a channel the gateways hold no key for, and nothing of it is stored.
+ *
+ * **What is published of a message, and what never is.** Only the text
+ * messages of the PUBLIC channels this server lists (`channels` on
+ * `GET /api/v1/mesh/messages`): the firmware's built-in `Public` channel
+ * and hashtag channels, whose keys anyone has. Never a private channel's
+ * messages and never a direct message: the server itself only accepts
+ * a plaintext that, sealed with a listed PUBLIC channel's key, is the
+ * packet the record is of, so nothing else can be held. **A sender name is whatever was typed into
+ * the radio that sent the message. It is not verified and proves nothing
+ * about who sent it**: anyone can send under any name. The text is a
+ * stranger's too: show both as plain text, escaped, never as markup.
+ * Characters a reader cannot see (control and format characters, among
+ * them the ones that reverse a text's direction and zero-width ones)
+ * are taken out before a message is kept; everything visible is served
+ * as it was sent.
  *
  * This reads the raw record, which is kept about 7 days
  * (`keptSince` says from when), not the hourly figures: `from` is moved
@@ -503,9 +716,13 @@ export const gridServiceListMeshPackets = <ThrowOnError extends boolean = false>
  * `links` are the hops
  * those paths show, for drawing which nodes passed the packet to which.
  *
- * **The sender is not known and is never guessed.** A path starts at the
- * first repeater, not at the radio that sent the packet, and a copy with
- * no hops was heard straight from a sender the record does not name.
+ * **The sender is never guessed.** A path starts at the first repeater,
+ * not at the radio that sent the packet, and a copy with no hops was
+ * heard straight from a sender the path does not name. The sender is
+ * known in one case only: an advert says which node it announces
+ * (`packet.sender`). A public channel message carries the NAME its
+ * sender typed (`packet.message.senderName`), which is not a node and
+ * is not verified.
  *
  * The answer for a hash that is not on record, and for one that belongs
  * to a packet addressed to one node, is the same `404`.
@@ -565,6 +782,41 @@ export const getMeshPath = <ThrowOnError extends boolean = false>(options: Optio
     }).parseAsync(data),
     responseValidator: async (data) => await zGetMeshPathResponse.parseAsync(data),
     url: '/api/v1/mesh/path',
+    ...options
+});
+
+/**
+ * GetMeshReachOf answers "which gateway radios hear this node": for one
+ * mesh node, the listed radios that recorded its adverts in a window,
+ * how many, over how many hops (median, fewest, most) and when last.
+ *
+ * The node is named by its advert, which carries its key and signature
+ * (see `GET /api/v1/mesh/advert-reach`): this is the node itself, not a prefix
+ * that several nodes could share. A radio's `hops` figures take each
+ * advert once, by the fewest hops any copy of it took to that radio; 0
+ * is the node heard directly. A radio that is not listed did not record
+ * an advert of the node in the window: it may be out of reach, or it
+ * was not listening (`GET /api/v1/mesh/delivery` says when each was),
+ * or the node did not advert. Adverts only: no message is read for this.
+ *
+ * The window is whole hours of the raw record (default the 24 before
+ * the current hour) and is never shortened: one node's adverts are few,
+ * so this is a cheap read that does not wait behind the summaries of
+ * `GET /api/v1/mesh/advert-reach` and `/mesh/heard-from`. It counts an
+ * advert as they do: a radio's record of it inside the window, whenever
+ * the advert was first heard, so `adverts` here and there agree. At most
+ * the newest 2,000 adverts are counted (`advertsCapped`). An answer is
+ * kept about a minute per node, radios and window; a `503` with
+ * `Retry-After` is possible and rare.
+ */
+export const gridServiceGetMeshReachOf = <ThrowOnError extends boolean = false>(options?: Options<GridServiceGetMeshReachOfData, ThrowOnError>): RequestResult<GridServiceGetMeshReachOfResponses, GridServiceGetMeshReachOfErrors, ThrowOnError> => (options?.client ?? client).get<GridServiceGetMeshReachOfResponses, GridServiceGetMeshReachOfErrors, ThrowOnError>({
+    requestValidator: async (data) => await z.object({
+        body: z.never().optional(),
+        path: z.never().optional(),
+        query: zGridServiceGetMeshReachOfQuery.optional()
+    }).parseAsync(data),
+    responseValidator: async (data) => await zGridServiceGetMeshReachOfResponse.parseAsync(data),
+    url: '/api/v1/mesh/reach-of',
     ...options
 });
 

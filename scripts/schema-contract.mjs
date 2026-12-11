@@ -189,8 +189,14 @@ export function tolerateResponseEnums(doc, strict = STRICT_RESPONSE_ENUMS) {
 // .pushedTruncated, and v1SummaryDomain.meshHeard. Production (sierra-data
 // 2b80b88) sends all five, on stored revisions and archived samples too, so
 // the list stays empty.
+//
+// 0.15.0 (2026-12-10): three new required properties (sierra-data #132):
+// v1MeshPacket.firstHops, .message and .sender. Production (sierra-data
+// 9b26da1) sends all three on every list entry and packet detail (they are
+// computed at read time, so no stored row lacks them), so the list stays
+// empty.
 // ---------------------------------------------------------------------------
-/** `Component.property`; previous release: 0.13.0, sierra-data 59b3249. */
+/** `Component.property`; previous release: 0.14.0, sierra-data 2b80b88. */
 export const FIELDS_ADDED_SINCE_PREVIOUS_RELEASE = [];
 
 export function relaxAddedFields(doc, fields = FIELDS_ADDED_SINCE_PREVIOUS_RELEASE) {

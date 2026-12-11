@@ -2,6 +2,19 @@
 
 `@sierragridteam/sdk` (TypeScript). Newest first.
 
+## 0.15.0
+
+API snapshot: sierra-data `9b26da1` (`main`, deployed 2026-12-10; the specification is byte for byte the one of `d1ae653`, #132, where it last changed).
+
+- `listMeshMessages({from, to, place, radiusKm, channel, limit, before})`: the text messages heard on the public channels the Grid lists in `channels` (`GET /api/v1/mesh/messages`). **`senderName` and `text` are what a stranger typed into a radio: the name is not verified and proves nothing about who sent it. Show both as plain text, escaped, never as markup.** `receivers` are the radios with a copy of the packet, not confirmations of its wording; `corroboratedBy` is how many listed radios reported the same text themselves, and can be 1 (one gateway host) or 0. `sentAt` is the sender's clock. Never a private channel or a direct message. Pages with `before`/`nextBefore`, as `listMeshPackets`.
+- `getMeshHeardFrom({from, to, place, radiusKm})`: per gateway radio, the key prefixes it received broadcast packets by (`GET /api/v1/mesh/heard-from`). A row is a prefix, not a node; `fromSender` is the one row for copies with no hops.
+- `getMeshAdvertReach({from, to, place, radiusKm, limit})` and `getMeshReachOf({node})`: which nodes' adverts the gateway radios recorded, and one node radio by radio (`GET /api/v1/mesh/advert-reach`, `/api/v1/mesh/reach-of`). Being heard, one way; `hopsMin`, `hopsMedian` and `hopsMax` are `null` when no copy said how far it came, never 0. `node` is required by `getMeshReachOf` (the API refuses a request without it, though its description declares the parameter optional). New exported type `MeshReachOfQuery`.
+- These three answer whole hours and can answer **503 with `Retry-After` under load**. No client change was needed: the method rejects with `SierraApiError` (`status` 503, `codeName` `UNAVAILABLE`, `retryAfter` the header's seconds as a string). The SDK does not retry; wait and call again. Guard the wait: `retryAfter` is `null` without the header and can be an HTTP-date, so use `Number(error.retryAfter)` only when it is not `null` and the result is a finite number, and a few seconds otherwise (the Grid sends 5). Asking for the default window gets the answer the Grid keeps.
+- `MeshPacket` (the list entry and the detail's `packet`) has `firstHops` (the hops of the earliest copy, `null` when it was not flooded), `message` (`channel`, `senderName`, `text`, `sentAt`, `corroboratedBy` for a text on a published public channel, else `null`) and `sender` (the node an `ADVERT` announces when the Grid serves it, else `null`). `listMeshPackets` takes `channel` and `hasMessage`. **"No content and no sender" (0.14.0) now has these two exceptions**, each something any radio in range can read.
+- New required fields: `v1MeshPacket.firstHops`, `.message` and `.sender`. Production sends all three on every list entry and detail, so `FIELDS_ADDED_SINCE_PREVIOUS_RELEASE` stays empty: **this release rejects the packet routes of a Grid older than sierra-data `d1ae653`**.
+- No new enums.
+- Fixtures: four more synthetic packets (nine in all) with three invented public messages, two adverts that name their node and one that does not; `fixtures/scenarios.json` `meshPackets` gains `channels`, and every stored packet the three new keys. The four new methods are answered from those packets in every scenario. **The default packet list is now eight entries, not four**: a consumer indexing into it by position must look entries up by hash.
+
 ## 0.14.0
 
 API snapshot: sierra-data `2b80b88` (`main`, deployed 2026-12-10).

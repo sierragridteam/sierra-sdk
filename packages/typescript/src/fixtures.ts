@@ -16,6 +16,13 @@ const STALE_LAST_SUCCESS = '2026-11-05T12:00:00Z';
 const delivery = s.zV1MeshDelivery.parse(fixtureData.meshDelivery);
 const packetDetails = fixtureData.meshPackets.packets.map(x=>s.zV1MeshPacketDetail.parse(x));
 const HOUR_MS=3600000;
+// Reads of the raw packet record other than the packet routes themselves (0.15.0).
+// The summaries the API refuses under load: their 503 says `Retry-After: 5`.
+const MESH_SUMMARIES=['/api/v1/mesh/heard-from','/api/v1/mesh/advert-reach','/api/v1/mesh/reach-of'];
+// A time as the API reads one: RFC 3339 with seconds and an offset, upper-case T and Z. A date alone is refused.
+const RFC3339=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$/;
+const MESH_RECORD_READS=['/api/v1/mesh/messages','/api/v1/mesh/heard-from','/api/v1/mesh/advert-reach','/api/v1/mesh/reach-of'];
+const median=(values:number[])=>{const v=[...values].sort((a,b)=>a-b),mid=v.length>>1;return v.length%2?v[mid]:(v[mid-1]+v[mid])/2;};
 const stamp=(ms:number)=>new Date(ms).toISOString().replace('.000Z','Z');
 const total=<T,>(rows:readonly T[],pick:(row:T)=>number)=>rows.reduce((n,row)=>n+pick(row),0);
 const least=(values:number[])=>values.length?Math.min(...values):0;
@@ -104,20 +111,21 @@ export function createFixtureFetch({scenario='normal'}: {scenario?:FixtureScenar
  return async (input,init) => {
   const req=new Request(input,init);req.signal.throwIfAborted();const url=new URL(req.url);const q=url.searchParams;
   const reply=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json','X-Sierra-Fixture':scenario}});
-  const unavailable=(plain=false)=>new Response(plain?'Synthetic deployment handoff':JSON.stringify({code:14,codeName:'UNAVAILABLE',message:'Synthetic data service unavailable',details:[]}),{status:503,headers:{'Content-Type':plain?'text/plain':'application/json','Retry-After':'1','X-Sierra-Fixture':scenario}});
+  const unavailable=(plain=false,retryAfter='1')=>new Response(plain?'Synthetic deployment handoff':JSON.stringify({code:14,codeName:'UNAVAILABLE',message:'Synthetic data service unavailable',details:[]}),{status:503,headers:{'Content-Type':plain?'text/plain':'application/json','Retry-After':retryAfter,'X-Sierra-Fixture':scenario}});
   const lastSuccessAt=scenario==='unavailable'?null:scenario==='stale'?STALE_LAST_SUCCESS:FIXTURE_NOW;
   const error=(message:string,status=400)=>reply({code:status===404?5:3,codeName:status===404?'NOT_FOUND':'INVALID_ARGUMENT',message,details:[]},status);
   if(req.method!=='GET')return error('Fixtures support public GET only',405);
   const path=decodeURIComponent(url.pathname);const place=q.get('place');
-  if(scenario==='unavailable'&&(path==='/api/v1/events'||path.startsWith('/api/v1/events/')||path==='/api/v1/history'||path==='/api/v1/mesh/telemetry'||path==='/api/v1/mesh/links'||path==='/api/v1/mesh/delivery'||path==='/api/v1/mesh/packets'||path.startsWith('/api/v1/mesh/packets/')))return unavailable(path==='/api/v1/mesh/links');
-  const allowed = new Set(['place','layer','status','severityMin','since','pageSize','pageToken','geometryFormat','from','to','node','window','kind','q','qTyping','counts','collapse','limit','bucket','radiusKm','before','at']);
+  if(scenario==='unavailable'&&(path==='/api/v1/events'||path.startsWith('/api/v1/events/')||path==='/api/v1/history'||path==='/api/v1/mesh/telemetry'||path==='/api/v1/mesh/links'||path==='/api/v1/mesh/delivery'||path==='/api/v1/mesh/packets'||path.startsWith('/api/v1/mesh/packets/')||MESH_RECORD_READS.includes(path)))return unavailable(path==='/api/v1/mesh/links',MESH_SUMMARIES.includes(path)?'5':'1');
+  const allowed = new Set(['place','layer','status','severityMin','since','pageSize','pageToken','geometryFormat','from','to','node','window','kind','q','qTyping','counts','collapse','limit','bucket','radiusKm','before','at','channel','hasMessage']);
   for(const key of q.keys())if(!allowed.has(key))return error(`Unsupported fixture parameter: ${key}`);
   if(q.has('geometryFormat')&&q.get('geometryFormat')!=='OBJECT')return error('Fixtures support OBJECT geometry only');
   const foundPlace=(key:string)=>places.find(x=>x.slug===key||x.id===key);
   // Enum parameters as the API reads them: repeated or comma-separated, any case, and an unknown value is a 400 (never an empty result).
   const listed=(key:string)=>q.getAll(key).flatMap(x=>x.split(',')).map(x=>x.trim()).filter(Boolean);
   const unknown=(key:string,known:readonly string[],hint='')=>{const bad=listed(key).find(x=>!known.includes(x.toUpperCase()));return bad===undefined?null:error(`unknown ${key}: ${JSON.stringify(bad)}${hint}`);};
-  if(place&&!foundPlace(place))return error('Unknown fixture place',404);
+  // reach-of asks every listed radio: it reads no `place`, so an unknown one is ignored there, as the API does.
+  if(place&&!foundPlace(place)&&path!=='/api/v1/mesh/reach-of')return error('Unknown fixture place',404);
   const filters=(items:typeof events)=>{
    let result=scenario==='empty'?[]:items;
    for(const key of ['layer','status'] as const){const values=listed(key).map(x=>x.toUpperCase()).map(x=>key==='layer'?layerAlias[x]??x:x);if(values.length)result=result.filter(x=>values.includes(x[key]));}
@@ -230,39 +238,110 @@ export function createFixtureFetch({scenario='normal'}: {scenario?:FixtureScenar
    const age=Number(match[1])*({h:3600000,m:60000,s:1000}[match[2] as 'h']);
    return reply({window,generatedAt:FIXTURE_NOW,links:scenario==='empty'?[]:links.filter(x=>Date.parse(x.lastSeen)>=Date.parse(FIXTURE_NOW)-age)});
   }
-  if(path==='/api/v1/mesh/delivery'||path.startsWith('/api/v1/mesh/packets')){
+  if(path==='/api/v1/mesh/delivery'||path.startsWith('/api/v1/mesh/packets')||MESH_RECORD_READS.includes(path)){
    // A proto enum parameter: its upper-case name or its number; anything else (lower case too) is refused.
    const named=(key:string,names:readonly string[])=>{const raw=q.get(key)??'';const name=/^\d+$/.test(raw)?names[Number(raw)]:raw;return raw===''?names[0]:names.includes(name)?name:null;};
    const now=Date.parse(FIXTURE_NOW);
-   const toAsked=Math.min(q.has('to')?Date.parse(q.get('to')!):now,now),fromAsked=q.has('from')?Date.parse(q.get('from')!):toAsked-24*HOUR_MS;
-   const radiusKm=Number(q.get('radiusKm')||0);if(!(radiusKm>=0&&radiusKm<=50))return error('radiusKm must be between 0 and 50');
+   for(const key of ['from','to','at'])if(q.has(key)&&!(RFC3339.test(q.get(key)!)&&Number.isFinite(Date.parse(q.get(key)!))))return error(`parsing field ${JSON.stringify(key)}: ${JSON.stringify(q.get(key))} is not an RFC 3339 date-time`);
+   // The window as the API works it out: the default start is 24 hours before the end ASKED for, and only then is the end
+   // brought back to now. So an end in the future shortens the window, and one more than 24 hours ahead leaves nothing: from == to.
+   const toGiven=q.has('to')?Date.parse(q.get('to')!):now,fromAsked=q.has('from')?Date.parse(q.get('from')!):toGiven-24*HOUR_MS;
+   if(!(fromAsked<toGiven))return error('from must be before to');
+   const toAsked=Math.max(fromAsked,Math.min(toGiven,now));
+   const radiusKm=path==='/api/v1/mesh/reach-of'?0:Number(q.get('radiusKm')||0);if(!(radiusKm>=0&&radiusKm<=50))return error('radiusKm must be between 0 and 50');
    const selected=place?foundPlace(place):undefined;
+   const whole=(ms:number)=>Math.floor(ms/HOUR_MS)*HOUR_MS;
    if(path==='/api/v1/mesh/delivery'){
     const size=named('bucket',['MESH_DELIVERY_BUCKET_SIZE_UNSPECIFIED','HOUR','DAY','WINDOW']);
     if(size===null)return error(`unknown bucket: ${JSON.stringify(q.get('bucket'))} (HOUR, DAY or WINDOW)`);
-    if(!(fromAsked<toAsked))return error('from must be before to');
-    if(toAsked-fromAsked>31*24*HOUR_MS)return error('the window is at most 31 days');
-    if(size==='HOUR'&&toAsked-fromAsked>7*24*HOUR_MS)return error('bucket HOUR answers at most 7 days: ask for DAY or a shorter window');
-    const whole=(ms:number)=>Math.floor(ms/HOUR_MS)*HOUR_MS;
-    const {places:rows,...answer}=deliveryAnswer(scenario,whole(fromAsked),whole(toAsked),size==='HOUR'||size==='DAY'||size==='WINDOW'?size:toAsked-fromAsked<=72*HOUR_MS?'HOUR':'DAY',selected,radiusKm||10);
+    if(toGiven-fromAsked>31*24*HOUR_MS)return error('the window is at most 31 days');
+    if(size==='HOUR'&&toGiven-fromAsked>7*24*HOUR_MS)return error('bucket HOUR answers at most 7 days: ask for DAY or a shorter window');
+    const {places:rows,...answer}=deliveryAnswer(scenario,whole(fromAsked),whole(toAsked),size==='HOUR'||size==='DAY'||size==='WINDOW'?size:toGiven-fromAsked<=72*HOUR_MS?'HOUR':'DAY',selected,radiusKm||10);
     return reply({...answer,places:rows.map(x=>({...x,buckets:x.buckets.map(({comparedThrough:_,...bucket})=>bucket)}))});
    }
    const scope=deliveryScope(selected,radiusKm||10);
-   if(path==='/api/v1/mesh/packets'){
-    const kind=named('kind',['MESH_PACKET_KIND_UNSPECIFIED','ADVERT','CHANNEL_TEXT','CHANNEL_DATA','RADIO_CHECK']);
+   const scopeUsed={kind:scope.kind,radiusKm:scope.radiusKm};
+   // The raw record is kept about a week: `from` moves up to where it starts.
+   const keptSince=scenario==='empty'?null:fixtureData.meshPackets.keptSince;
+   const record=scenario==='empty'?[]:packetDetails;
+   // The public channels whose messages are published; a Grid that publishes none lists none.
+   const channels=scenario==='empty'?[]:fixtureData.meshPackets.channels;
+   if(path==='/api/v1/mesh/packets'||path==='/api/v1/mesh/messages'){
+    const messages=path==='/api/v1/mesh/messages';
+    const kind=messages?'':named('kind',['MESH_PACKET_KIND_UNSPECIFIED','ADVERT','CHANNEL_TEXT','CHANNEL_DATA','RADIO_CHECK']);
     if(kind===null)return error(`unknown kind: ${JSON.stringify(q.get('kind'))}`);
-    if(!(fromAsked<toAsked))return error('from must be before to');
     const limit=Number(q.get('limit')||0),offset=Number(q.get('before')||0);
     if(!Number.isInteger(limit)||limit<0)return error('limit must not be negative');
     if(!Number.isInteger(offset)||offset<0)return error('Invalid fixture before');
-    // The raw record is kept about a week: `from` moves up to where it starts.
-    const keptSince=scenario==='empty'?null:fixtureData.meshPackets.keptSince;
+    // An empty `channel` is no filter, and does not imply `hasMessage`.
+    const channel=q.get('channel')||null;
+    if(channel!==null&&!channels.includes(channel))return error(`channel ${JSON.stringify(channel)} is not a public channel this server publishes`);
+    // `channel` implies `hasMessage`: only packets that carry a published message.
+    const withMessage=messages||channel!==null||q.get('hasMessage')==='true';
     const from=keptSince?Math.max(fromAsked,Date.parse(keptSince)):fromAsked;
-    const list=(scenario==='empty'?[]:packetDetails).filter(x=>Date.parse(x.packet.firstHeardAt)>=from&&Date.parse(x.packet.firstHeardAt)<toAsked&&(/_UNSPECIFIED$/.test(kind)||x.packet.kind===kind)&&(!selected||x.copies.some(c=>scope.has(c.radio.id))))
+    const list=record.filter(x=>Date.parse(x.packet.firstHeardAt)>=from&&Date.parse(x.packet.firstHeardAt)<toAsked&&(kind===''||/_UNSPECIFIED$/.test(kind)||x.packet.kind===kind)&&(!withMessage||x.packet.message!==null)&&(channel===null||x.packet.message?.channel===channel)&&(!selected||x.copies.some(c=>scope.has(c.radio.id))))
      .sort((a,b)=>Date.parse(b.packet.firstHeardAt)-Date.parse(a.packet.firstHeardAt)||a.packet.hash.localeCompare(b.packet.hash));
     // Partial: a page cut by the scan limit, short yet not the end. Follow nextBefore.
     const most=Math.min(limit||100,500),count=scenario==='partial'?Math.min(most,2):most,more=offset+count<list.length;
-    return reply({from:stamp(from),to:stamp(toAsked),keptSince,packets:list.slice(offset,offset+count).map(x=>x.packet),truncated:more,nextBefore:more?String(offset+count):'',scanLimited:more&&count<most,scope:{kind:scope.kind,radiusKm:scope.radiusKm}});
+    const shown=list.slice(offset,offset+count);
+    const page={from:stamp(from),to:stamp(toAsked),keptSince,truncated:more,nextBefore:more?String(offset+count):'',scanLimited:more&&count<most,scope:scopeUsed};
+    if(!messages)return reply({...page,packets:shown.map(x=>x.packet)});
+    // A message is its packet's header and text, with each listed radio's first copy. `receivers` are copies of the packet, not confirmations of the wording: that is `corroboratedBy`.
+    return reply({...page,channels,messages:shown.map(({packet,copies})=>({hash:packet.hash,firstHeardAt:packet.firstHeardAt,...packet.message!,firstHops:packet.firstHops,maxHops:packet.maxHops,copiesCapped:packet.copiesCapped,receivers:copies.map(c=>({radio:c.radio,heardAt:c.heardAt,hops:c.hops,late:c.late}))}))});
+   }
+   if(MESH_RECORD_READS.includes(path)){
+    // Summaries of the raw record over whole hours: the bounds move down to the hour and the answer says what it covered.
+    const to=whole(toAsked);let from=whole(keptSince?Math.max(fromAsked,Date.parse(keptSince)):fromAsked),windowShortened=false;
+    // Partial: the radios recorded more than one request reads, so whole hours are dropped from the old end. One node's adverts are never shortened.
+    if(scenario==='partial'&&path!=='/api/v1/mesh/reach-of'&&to-from>12*HOUR_MS){from=to-12*HOUR_MS;windowShortened=true;}
+    const window={from:stamp(from),to:stamp(to),keptSince,windowShortened};
+    const listed=(scenario==='empty'?[]:delivery.receivers).filter(x=>scope.has(x.id));
+    const heard=(only:(x:typeof packetDetails[number])=>boolean,every=false)=>record.filter(only).flatMap(detail=>detail.copies.filter(copy=>(every||scope.has(copy.radio.id))&&Date.parse(copy.heardAt)>=from&&Date.parse(copy.heardAt)<to).map(copy=>({detail,copy})));
+    const latest=(times:string[])=>times.reduce((a,b)=>Date.parse(b)>Date.parse(a)?b:a);
+    if(path==='/api/v1/mesh/heard-from'){
+     // A row is the key prefix of the LAST repeater on a copy's path, or the packets' own senders taken together. A prefix, not a node.
+     type Hop=typeof packetDetails[number]['copies'][number]['path'][number];
+     type Row={prefix:string;fromSender:boolean;node:Hop['node'];candidates:number;packets:number;copies:number;at:string[];snr:number[];rssi:number[]};
+     const radios=new Map<string,{radio:Hop['node']&{},rows:Map<string,Row>}>();
+     for(const {detail,copy} of heard(()=>true)){
+      const entry=radios.get(copy.radio.id)??{radio:copy.radio,rows:new Map<string,Row>()};radios.set(copy.radio.id,entry);
+      const add=(hop:Hop|undefined,packets:number,copies:number)=>{
+       const key=hop?.prefix??'';const row=entry.rows.get(key)??{prefix:key,fromSender:!hop,node:hop?.node??null,candidates:hop?.candidates??0,packets:0,copies:0,at:[],snr:[],rssi:[]};entry.rows.set(key,row);
+       row.packets+=packets;row.copies+=copies;row.at.push(copy.heardAt);for(let i=0;i<copies;i++){row.snr.push(copy.snr);row.rssi.push(copy.rssi);}
+      };
+      // The packet counts once, on the row its first copy came by; a repeat through another repeater is a copy on that repeater's row.
+      const last=copy.path.at(-1);add(last,1,1);
+      for(const link of detail.links.filter(x=>x.toReceiver&&x.to.node?.id===copy.radio.id)){const repeats=link.copies-(link.from.prefix===(last?.prefix??'')?1:0);if(repeats>0)add(link.from,0,repeats);}
+     }
+     return reply({...window,scope:scopeUsed,radios:[...radios.values()].map(({radio,rows})=>{
+      const all=[...rows.values()].sort((a,b)=>b.packets-a.packets||b.copies-a.copies||a.prefix.localeCompare(b.prefix));
+      return {radio,packets:total(all,x=>x.packets),copies:total(all,x=>x.copies),rows:all.length,truncated:all.length>50,heardFrom:all.slice(0,50).map(({at,snr,rssi,...row})=>({...row,lastHeardAt:latest(at),snrMedian:median(snr),rssiMedian:median(rssi)}))};
+     }).sort((a,b)=>b.packets-a.packets||a.radio.id.localeCompare(b.radio.id))});
+    }
+    // An advert carries its node's key and signature: unlike a path prefix it names the node that sent it.
+    const leastHops=(hops:(number|null)[])=>{const known=hops.filter(x=>x!==null);return known.length?Math.min(...known):null;};
+    if(path==='/api/v1/mesh/advert-reach'){
+     const limit=Number(q.get('limit')||0);if(!Number.isInteger(limit)||limit<0)return error('limit must not be negative');
+     const nodes=new Map<string,ReturnType<typeof heard>>();
+     for(const x of heard(d=>d.packet.kind==='ADVERT'&&d.packet.sender!==null))nodes.set(x.detail.packet.sender!.id,[...(nodes.get(x.detail.packet.sender!.id)??[]),x]);
+     const rows=[...nodes.values()].map(copies=>({node:copies[0].detail.packet.sender!,radios:new Set(copies.map(x=>x.copy.radio.id)).size,adverts:new Set(copies.map(x=>x.detail.packet.hash)).size,hopsMin:leastHops(copies.map(x=>x.copy.hops)),lastHeardAt:latest(copies.map(x=>x.copy.heardAt))}))
+      .sort((a,b)=>b.radios-a.radios||b.adverts-a.adverts||a.node.id.localeCompare(b.node.id));
+     const most=Math.min(limit||100,500);
+     return reply({...window,scope:scopeUsed,radiosAsked:listed.length,totalNodes:rows.length,truncated:rows.length>most,nodes:rows.slice(0,most)});
+    }
+    // reach-of: one node's adverts, radio by radio. Every listed radio is asked; there is no `place`.
+    // The key's hex may be in either case; the `meshcore:` prefix is lower case only.
+    const asked=q.get('node')??'',key=(asked.startsWith('meshcore:')?asked.slice('meshcore:'.length):asked).toLowerCase();
+    if(!/^[a-f0-9]{64}$/.test(key))return error('node: want a node id (meshcore:{public key}) or a 64-character public key');
+    const node=events.find(x=>x.mesh?.publicKey===key);if(!node)return error('no mesh node with that key',404);
+    const copies=heard(d=>d.packet.kind==='ADVERT'&&d.packet.sender?.id===node.id,true);
+    const byRadio=new Map<string,typeof copies>();for(const x of copies)byRadio.set(x.copy.radio.id,[...(byRadio.get(x.copy.radio.id)??[]),x]);
+    return reply({...window,windowShortened:false,node:{id:node.id,name:node.headline,placeIds:node.placeIds},radiosAsked:scenario==='empty'?0:delivery.receivers.length,adverts:new Set(copies.map(x=>x.detail.packet.hash)).size,advertsCapped:scenario==='partial',
+     radios:[...byRadio.values()].map(own=>{
+      // Each advert once, by its copy at this radio; all three are null when no copy said how far it came.
+      const hops=own.map(x=>x.copy.hops).filter(x=>x!==null),times=own.map(x=>x.copy.heardAt);
+      return {radio:own[0].copy.radio,adverts:own.length,copies:total(own,x=>x.copy.timesHeard),firstHeardAt:times.reduce((a,b)=>Date.parse(b)<Date.parse(a)?b:a),lastHeardAt:latest(times),hopsMin:hops.length?Math.min(...hops):null,hopsMedian:hops.length?median(hops):null,hopsMax:hops.length?Math.max(...hops):null};
+     }).sort((a,b)=>b.adverts-a.adverts||a.radio.id.localeCompare(b.radio.id))});
    }
    // One packet. A hash nobody recorded and one that belongs to a packet addressed to one node answer alike.
    const hash=path.slice('/api/v1/mesh/packets/'.length).toLowerCase(),at=q.has('at')?Date.parse(q.get('at')!):null;

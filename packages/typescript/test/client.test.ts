@@ -7,7 +7,7 @@ import {fixtureData} from '../dist/fixtures-data.js';
 
 test('all synthetic payloads validate against generated schemas',async()=>{
  const api=createSierraClient({fetch:createFixtureFetch()});
- for(const request of await Promise.all([api.listEvents(),api.listPlaces(),api.listSources(),api.getConditions(),api.listCameras(),api.listScanners(),api.listMeshLinks(),api.getPlaceSummary('ebbetts-pass'),api.getMapLayer('ebbetts-pass','mesh_node'),api.getMapLayer('ebbetts-pass','mesh_link'),api.listHistory({from:'2026-11-07T00:00:00Z',to:FIXTURE_NOW}),api.getMeshDelivery(),api.getMeshDelivery({bucket:'DAY',place:'arnold'}),api.listMeshPackets()])) assert.equal(request.status,200);
+ for(const request of await Promise.all([api.listEvents(),api.listPlaces(),api.listSources(),api.getConditions(),api.listCameras(),api.listScanners(),api.listMeshLinks(),api.getPlaceSummary('ebbetts-pass'),api.getMapLayer('ebbetts-pass','mesh_node'),api.getMapLayer('ebbetts-pass','mesh_link'),api.listHistory({from:'2026-11-07T00:00:00Z',to:FIXTURE_NOW}),api.getMeshDelivery(),api.getMeshDelivery({bucket:'DAY',place:'arnold'}),api.listMeshPackets(),api.listMeshMessages(),api.getMeshHeardFrom(),api.getMeshAdvertReach()])) assert.equal(request.status,200);
  for(const packet of fixtureData.meshPackets.packets)assert.equal((await api.getMeshPacket(packet.packet.hash)).status,200);
  // The stored fixtures are themselves whole answers of the API.
  schemas.zV1MeshDelivery.parse(fixtureData.meshDelivery);for(const packet of fixtureData.meshPackets.packets)schemas.zV1MeshPacketDetail.parse(packet);
@@ -436,23 +436,23 @@ test('listMeshPackets: newest first, the header only, and nextBefore until the l
  const {api,urls}=recording();
  const page=(await api.listMeshPackets()).data;
  assert.equal(urls[0].pathname,'/api/v1/mesh/packets');assert.equal(urls[0].search,'');
- assert.deepEqual(page.packets.map(x=>x.hash),['a1','b2','c3','d4'].map(x=>x.repeat(8)),'the last 24 hours, newest first');
+ assert.deepEqual(page.packets.map(x=>x.hash),['a1','a7','b2','c3','86','f6','97','d4'].map(x=>x.repeat(8)),'the last 24 hours, newest first');
  assert.equal(page.truncated,false);assert.equal(page.nextBefore,'');assert.equal(page.scanLimited,false);assert.equal(page.keptSince,'2026-10-31T12:00:00Z');
- assert.deepEqual(Object.keys(page.packets[0]).sort(),['check','copiesCapped','firstHeardAt','hash','kind','maxHops','receivers','route'],'no content and no sender');
+ assert.deepEqual(Object.keys(page.packets[0]).sort(),['check','copiesCapped','firstHeardAt','firstHops','hash','kind','maxHops','message','receivers','route','sender'],'the header, and of the content only `sender` and `message`');
  // A packet that was not flooded has no hops to give: null, never 0 (0 is "every copy straight from the sender").
- const direct=page.packets[3];assert.equal(direct.route,'NOT_FLOODED');assert.equal(direct.maxHops,null);assert.equal(page.packets[0].maxHops,2);
+ const direct=page.packets[7];assert.equal(direct.route,'NOT_FLOODED');assert.equal(direct.maxHops,null);assert.equal(page.packets[0].maxHops,2);
  // Only a radio check names its sending radio.
- assert.deepEqual(page.packets.map(x=>x.check?.sender?.id??null),[null,null,SUMMIT,null]);assert.equal(page.packets[2].kind,'RADIO_CHECK');
+ assert.deepEqual(page.packets.map(x=>x.check?.sender?.id??null),[null,null,null,SUMMIT,null,null,null,null]);assert.equal(page.packets[3].kind,'RADIO_CHECK');
  const old=(await api.listMeshPackets({from:'2026-10-01T00:00:00Z',kind:'CHANNEL_DATA',limit:10})).data;
  assert.deepEqual(Object.fromEntries(urls[1].searchParams),{from:'2026-10-01T00:00:00Z',kind:'CHANNEL_DATA',limit:'10'});
  assert.equal(old.from,old.keptSince,'the start moves up to where the raw record starts');assert.deepEqual(old.packets.map(x=>x.hash),['e5'.repeat(8)]);
  // place: packets a radio of the place recorded; receivers still counts every listed radio.
  const town=(await api.listMeshPackets({place:'arnold',from:'2026-11-01T00:00:00Z'})).data;
- assert.deepEqual(town.scope,{kind:'RADIUS',radiusKm:10});assert.deepEqual(town.packets.map(x=>x.hash[0]),['a','b','c']);assert.equal(town.packets[0].receivers,3);
+ assert.deepEqual(town.scope,{kind:'RADIUS',radiusKm:10});assert.deepEqual(town.packets.map(x=>x.hash.slice(0,2)),['a1','a7','b2','c3','f6']);assert.equal(town.packets[0].receivers,3);
  // Paging: a short page is not the end. Follow nextBefore with the same other parameters while truncated.
  const partial=createSierraClient({fetch:createFixtureFetch({scenario:'partial'})});const seen:string[]=[];let before:string|undefined;let pages=0;
  do{const {data}=await partial.listMeshPackets({from:'2026-11-01T00:00:00Z',before});seen.push(...data.packets.map(x=>x.hash));assert.equal(data.scanLimited,data.truncated);assert.equal(data.nextBefore==='',!data.truncated);before=data.nextBefore;pages++;}while(before);
- assert.equal(pages,3);assert.deepEqual(seen,['a1','b2','c3','d4','e5'].map(x=>x.repeat(8)),'nothing repeated, nothing skipped');
+ assert.equal(pages,5);assert.deepEqual(seen,['a1','a7','b2','c3','86','f6','97','d4','e5'].map(x=>x.repeat(8)),'nothing repeated, nothing skipped');
  const two=(await api.listMeshPackets({limit:2})).data;assert.equal(two.truncated,true);assert.equal(two.scanLimited,false,'cut by limit, not by the scan');
  assert.deepEqual((await createSierraClient({fetch:createFixtureFetch({scenario:'empty'})}).listMeshPackets()).data.packets,[]);
  await assert.rejects(createSierraClient({fetch:createFixtureFetch({scenario:'unavailable'})}).listMeshPackets(),e=>e instanceof SierraApiError&&e.status===503);
@@ -534,4 +534,216 @@ test('the fields 0.14.0 added are required: the Grid sends them on every answer'
  await assert.rejects(recording(body=>{delete body.activity[0].origin;}).api.getMeshDelivery());
  await assert.rejects(recording(body=>{delete body.packets[0].maxHops;}).api.listMeshPackets());
  await assert.rejects(recording(body=>{delete body.copies[0].hops;}).api.getMeshPacket('a1'.repeat(8)));
+});
+
+// --- 0.15.0: public channel messages, heard-from, advert reach ---
+const MEADOW=fixtureNodes[1].id,RIDGE=fixtureNodes[3].id;
+test('listMeshPackets: firstHops, an advert\'s sender, a public message, and the channel and hasMessage filters',async()=>{
+ const {api,urls}=recording();
+ const packets=(await api.listMeshPackets()).data.packets;const by=(hash:string)=>packets.find(x=>x.hash===hash.repeat(8))!;
+ // firstHops is the earliest copy's hops, which is not maxHops; null when that copy was not flooded (0 is "straight from the sender").
+ assert.deepEqual(packets.map(x=>[x.firstHops,x.maxHops]),[[0,2],[0,1],[1,3],[1,1],[2,2],[0,1],[1,3],[null,null]]);
+ for(const packet of packets)assert.equal((await api.getMeshPacket(packet.hash,{at:packet.firstHeardAt})).data.copies[0].hops,packet.firstHops,'the hops of the first entry of the detail\'s copies');
+ // sender: only on an advert of a node the Grid serves. An advert of any other node, and every other kind, says null.
+ assert.equal(by('a7').sender?.id,RIDGE);assert.equal(by('d4').sender?.id,MEADOW);assert.equal(by('a1').kind,'ADVERT');assert.equal(by('a1').sender,null);
+ assert(packets.filter(x=>x.kind!=='ADVERT').every(x=>x.sender===null));
+ // message: only a text heard on a published public channel. A channel text of any other channel is listed without it.
+ assert.deepEqual(packets.filter(x=>x.message).map(x=>x.hash.slice(0,2)),['b2','86','f6']);
+ assert.equal(by('97').kind,'CHANNEL_TEXT');assert.equal(by('97').message,null,'its text is not held');
+ assert.deepEqual(by('f6').message,{channel:'Public',senderName:'Demo Base',text:'Synthetic message: radio test from the demo base',sentAt:'2024-01-01T00:00:12Z',corroboratedBy:2});
+ const only=(await api.listMeshPackets({hasMessage:true})).data.packets;
+ assert.equal(urls.at(-1)!.searchParams.get('hasMessage'),'true');assert.deepEqual(only.map(x=>x.hash.slice(0,2)),['b2','86','f6']);
+ // channel implies hasMessage, and `#` is encoded into the URL.
+ const trail=(await api.listMeshPackets({channel:'#fixture-trail'})).data.packets;
+ assert.match(urls.at(-1)!.search,/channel=%23fixture-trail/);assert.deepEqual(trail.map(x=>x.hash.slice(0,2)),['b2']);
+ assert.deepEqual((await api.listMeshPackets({channel:'Public',kind:'ADVERT'})).data.packets,[]);
+ await assert.rejects(api.listMeshPackets({channel:'#not-published'}),e=>e instanceof SierraApiError&&e.status===400&&e.codeName==='INVALID_ARGUMENT');
+ // Required in 0.15.0: the Grid sends all three on every entry, null when there is nothing to say.
+ for(const key of ['firstHops','message','sender'])await assert.rejects(recording(body=>{delete body.packets[0][key];}).api.listMeshPackets(),`${key} is required`);
+ await assert.rejects(recording(body=>{delete body.packet.firstHops;}).api.getMeshPacket('a1'.repeat(8)));
+});
+test('listMeshMessages: text and name as typed, receivers are copies of the packet, corroboratedBy is who vouches for the wording',async()=>{
+ const {api,urls}=recording();
+ const list=(await api.listMeshMessages()).data;
+ assert.equal(urls[0].pathname,'/api/v1/mesh/messages');assert.equal(urls[0].search,'');
+ assert.deepEqual(list.channels,['Public','#fixture-trail']);assert.deepEqual(list.messages.map(x=>x.hash.slice(0,2)),['b2','86','f6'],'newest first');
+ assert.equal(list.truncated,false);assert.equal(list.nextBefore,'');assert.equal(list.keptSince,'2026-10-31T12:00:00Z');
+ const [trail,unvouched,base]=list.messages;
+ // receivers counts radios with a copy of the packet; corroboratedBy counts the listed radios that reported this text. They are different figures.
+ assert.equal(base.receivers.length,2);assert.equal(base.corroboratedBy,2);
+ assert.equal(trail.receivers.length,2);assert.equal(trail.corroboratedBy,1,'two radios received the packet; the text rests on one gateway host');
+ assert.equal(unvouched.receivers.length,1);assert.equal(unvouched.corroboratedBy,0,'0 is served, and is not "nobody received it"');
+ // The name and the text are a stranger's, delivered exactly as written: nothing is escaped or stripped by the SDK.
+ assert.equal(unvouched.senderName,'<b>Not A Ranger</b>');assert.equal(unvouched.text,'Synthetic message: a name is whatever was typed & proves nothing');
+ // sentAt is the sender's clock, which can be wrong by any amount; firstHeardAt is when it was received.
+ assert.equal(base.sentAt,'2024-01-01T00:00:12Z');assert.equal(base.firstHeardAt,'2026-11-07T09:10:00Z');
+ // Each radio once, by its first copy, first to hear it first; a late copy is still received.
+ assert.deepEqual(trail.receivers.map(x=>[x.radio.id,x.heardAt,x.hops,x.late]),[[VALLEY,'2026-11-07T10:20:00Z',1,false],[OUTSIDE,'2026-11-07T10:22:30Z',3,true]]);
+ assert.equal(trail.firstHops,1);assert.equal(trail.maxHops,3);
+ // A message is its packet: same hash, same text, and the detail says who was listening and has no copy.
+ for(const message of list.messages){
+  const detail=(await api.getMeshPacket(message.hash,{at:message.firstHeardAt})).data;
+  assert.deepEqual(detail.packet.message,{channel:message.channel,senderName:message.senderName,text:message.text,sentAt:message.sentAt,corroboratedBy:message.corroboratedBy});
+  assert.deepEqual(detail.copies.map(x=>[x.radio.id,x.hops]),message.receivers.map(x=>[x.radio.id,x.hops]));assert(message.receivers.length>0,'never empty');
+ }
+ await api.listMeshMessages({channel:'#fixture-trail',from:'2026-11-07T00:00:00Z',to:FIXTURE_NOW,place:'arnold',radiusKm:15,limit:10});
+ assert.deepEqual(Object.fromEntries(urls.at(-1)!.searchParams),{channel:'#fixture-trail',from:'2026-11-07T00:00:00Z',to:FIXTURE_NOW,place:'arnold',radiusKm:'15',limit:'10'});
+ assert.deepEqual((await api.listMeshMessages({channel:'Public'})).data.messages.map(x=>x.channel),['Public','Public']);
+ // place: messages a radio of the place recorded; receivers still lists every listed radio.
+ const area=(await api.listMeshMessages({place:'ebbetts-pass'})).data;
+ assert.deepEqual(area.scope,{kind:'ATTACHED',radiusKm:null});assert.deepEqual(area.messages.map(x=>x.hash.slice(0,2)),['b2','f6']);assert.equal(area.messages[0].receivers[1].radio.id,OUTSIDE);
+ await assert.rejects(api.listMeshMessages({channel:'#not-published'}),e=>e instanceof SierraApiError&&e.status===400);
+ await assert.rejects(api.listMeshMessages({place:'nowhere'}),e=>e instanceof SierraApiError&&e.status===404);
+});
+test('listMeshMessages: pages by nextBefore; no channels, a quiet window and an outage are different answers',async()=>{
+ const partial=createSierraClient({fetch:createFixtureFetch({scenario:'partial'})});const seen:string[]=[];let before:string|undefined;let pages=0;
+ do{const {data}=await partial.listMeshMessages({before});seen.push(...data.messages.map(x=>x.hash.slice(0,2)));assert.equal(data.nextBefore==='',!data.truncated);assert.equal(data.scanLimited,data.truncated);before=data.nextBefore;pages++;}while(before);
+ assert.equal(pages,2);assert.deepEqual(seen,['b2','86','f6']);
+ const api=createSierraClient({fetch:createFixtureFetch()});
+ const one=(await api.listMeshMessages({limit:1})).data;assert.equal(one.truncated,true);assert.equal(one.scanLimited,false);assert.equal(one.messages.length,1);
+ // A quiet window on a Grid that publishes channels: the channels are named, and no message is not proof of a quiet channel on the air.
+ const quiet=(await api.listMeshMessages({from:'2026-11-07T00:00:00Z',to:'2026-11-07T06:00:00Z'})).data;assert.deepEqual(quiet.messages,[]);assert.equal(quiet.channels.length,2);
+ // A Grid that publishes no channel says so: `channels` is empty and asking for any channel is refused.
+ const off=createSierraClient({fetch:createFixtureFetch({scenario:'empty'})});
+ const none=(await off.listMeshMessages()).data;assert.deepEqual(none.channels,[]);assert.deepEqual(none.messages,[]);assert.equal(none.keptSince,null);
+ await assert.rejects(off.listMeshMessages({channel:'Public'}),e=>e instanceof SierraApiError&&e.status===400);
+ await assert.rejects(createSierraClient({fetch:createFixtureFetch({scenario:'unavailable'})}).listMeshMessages(),e=>e instanceof SierraApiError&&e.status===503);
+ await assert.rejects(recording(body=>{delete body.messages[0].corroboratedBy;}).api.listMeshMessages());
+ await assert.rejects(recording(body=>{delete body.channels;}).api.listMeshMessages());
+});
+test('getMeshHeardFrom: rows are prefixes, not nodes, and a radio\'s rows add up to its packets',async()=>{
+ const {api,urls}=recording();
+ const answer=(await api.getMeshHeardFrom()).data;
+ assert.equal(urls[0].pathname,'/api/v1/mesh/heard-from');assert.equal(urls[0].search,'','the default window, which is the answer the Grid keeps');
+ assert.equal(answer.from,'2026-11-06T12:00:00Z');assert.equal(answer.to,FIXTURE_NOW);assert.equal(answer.windowShortened,false);
+ assert.deepEqual(answer.radios.map(x=>x.radio.id),[SUMMIT,VALLEY,OUTSIDE],'a listed radio with nothing recorded (Pine) is absent, which is not "hears nobody"');
+ for(const radio of answer.radios){
+  assert.equal(radio.packets,radio.heardFrom.reduce((n,x)=>n+x.packets,0));assert.equal(radio.copies,radio.heardFrom.reduce((n,x)=>n+x.copies,0));assert.equal(radio.rows,radio.heardFrom.length);assert.equal(radio.truncated,false);
+  assert(radio.heardFrom.filter(x=>x.fromSender).length<=1);
+  for(const row of radio.heardFrom){
+   assert.equal(row.fromSender,row.prefix==='');assert(row.copies>=row.packets);
+   // Named only where the packet route would name the hop: 2 bytes or more and exactly one known node. An inference.
+   if(row.node){assert(row.prefix.length>=4);assert.equal(row.candidates,1);assert(row.node.id.startsWith('meshcore:'+row.prefix));}
+   if(row.prefix.length===2)assert.equal(row.node,null,'a 1-byte prefix is never a node, whatever candidates says');
+  }
+ }
+ const summit=answer.radios[0];
+ // Copies with no hops came from the packets' own senders, taken together: one row, no node, no prefix.
+ assert.deepEqual(summit.heardFrom[0],{prefix:'',fromSender:true,node:null,candidates:0,packets:3,copies:3,lastHeardAt:'2026-11-07T11:40:00.120Z',snrMedian:11.5,rssiMedian:-84});
+ // A packet counts on the row of its first copy; its repeat through a repeater is a copy on that repeater's row.
+ const meadow=summit.heardFrom[1];assert.equal(meadow.node?.name,'Meadow Relay');assert.equal(meadow.packets,2);assert.equal(meadow.copies,3);
+ // The same mesh can show a repeater under several prefixes, and a prefix nobody known carries.
+ assert.deepEqual(answer.radios[1].heardFrom.map(x=>[x.prefix,x.node?.id??null,x.candidates]),[['2222',MEADOW,1],['',null,0],['22',null,1]]);
+ assert.deepEqual(answer.radios[2].heardFrom.map(x=>[x.prefix,x.candidates]),[['4444',1],['7e',0],['7e7e',0]]);
+ // Bounds move down to the hour; the answer says what it covered.
+ const window=(await api.getMeshHeardFrom({from:'2026-11-07T09:30:00Z',to:'2026-11-07T11:59:00Z',place:'ebbetts-pass'})).data;
+ assert.deepEqual(Object.fromEntries(urls.at(-1)!.searchParams),{from:'2026-11-07T09:30:00Z',to:'2026-11-07T11:59:00Z',place:'ebbetts-pass'});
+ assert.equal(window.from,'2026-11-07T09:00:00Z');assert.equal(window.to,'2026-11-07T11:00:00Z');assert.deepEqual(window.scope,{kind:'ATTACHED',radiusKm:null});
+ assert.deepEqual(window.radios.map(x=>[x.radio.id,x.packets]),[[VALLEY,4],[SUMMIT,2]]);
+ // When the radios recorded more than one request reads, whole hours are dropped from the old end and the answer says so.
+ const cut=(await createSierraClient({fetch:createFixtureFetch({scenario:'partial'})}).getMeshHeardFrom()).data;
+ assert.equal(cut.windowShortened,true);assert.equal(cut.from,'2026-11-07T00:00:00Z');assert.equal(cut.radios.find(x=>x.radio.id===SUMMIT)!.packets,4);
+ assert.deepEqual((await createSierraClient({fetch:createFixtureFetch({scenario:'empty'})}).getMeshHeardFrom()).data.radios,[]);
+ await assert.rejects(recording(body=>{delete body.radios[0].heardFrom[0].node;}).api.getMeshHeardFrom());
+});
+test('getMeshAdvertReach and getMeshReachOf: being heard, one way, and null hops when no copy said how far it came',async()=>{
+ const {api,urls}=recording();
+ const reach=(await api.getMeshAdvertReach()).data;
+ assert.equal(urls[0].pathname,'/api/v1/mesh/advert-reach');assert.equal(urls[0].search,'');
+ assert.equal(reach.radiosAsked,4);assert.equal(reach.totalNodes,2);assert.equal(reach.truncated,false);
+ // Most radios first. Only adverts of nodes the Grid serves are counted: the advert whose sender is null is nobody's.
+ assert.deepEqual(reach.nodes.map(x=>[x.node.id,x.radios,x.adverts,x.hopsMin]),[[RIDGE,2,1,0],[MEADOW,1,1,null]]);
+ assert.equal(reach.nodes[1].hopsMin,null,'heard without being flooded: no copy said how far it came, which is not 0');
+ const limited=(await api.getMeshAdvertReach({limit:1,place:'arnold',radiusKm:15})).data;
+ assert.deepEqual(Object.fromEntries(urls.at(-1)!.searchParams),{limit:'1',place:'arnold',radiusKm:'15'});
+ assert.equal(limited.truncated,true);assert.equal(limited.totalNodes,2);assert.equal(limited.nodes.length,1);assert.equal(limited.radiosAsked,3);assert.deepEqual(limited.scope,{kind:'RADIUS',radiusKm:15});
+ assert.equal((await createSierraClient({fetch:createFixtureFetch({scenario:'partial'})}).getMeshAdvertReach()).data.windowShortened,true);
+ // One node, radio by radio. `adverts` here and on advert-reach agree.
+ const ridge=(await api.getMeshReachOf({node:RIDGE})).data;
+ assert.equal(urls.at(-1)!.pathname,'/api/v1/mesh/reach-of');assert.equal(urls.at(-1)!.searchParams.get('node'),RIDGE);
+ assert.equal(ridge.node.name,'Ridge Relay');assert.equal(ridge.adverts,reach.nodes[0].adverts);assert.equal(ridge.radiosAsked,4);assert.equal(ridge.advertsCapped,false);
+ assert.deepEqual(ridge.radios.map(x=>[x.radio.id,x.adverts,x.hopsMin,x.hopsMedian,x.hopsMax]),[[SUMMIT,1,1,1,1],[VALLEY,1,0,0,0]]);
+ // The bare 64-character key names the same node.
+ assert.deepEqual((await api.getMeshReachOf({node:fixtureNodes[3].publicKey})).data,ridge);
+ const meadow=(await api.getMeshReachOf({node:MEADOW})).data.radios[0];
+ assert.deepEqual([meadow.hopsMin,meadow.hopsMedian,meadow.hopsMax],[null,null,null],'all three null together, never 0');
+ // No radio recorded an advert of it: an empty list, which is not proof the node is out of reach.
+ const summit=(await api.getMeshReachOf({node:SUMMIT})).data;assert.deepEqual(summit.radios,[]);assert.equal(summit.adverts,0);
+ const capped=(await createSierraClient({fetch:createFixtureFetch({scenario:'partial'})}).getMeshReachOf({node:RIDGE})).data;
+ assert.equal(capped.advertsCapped,true);assert.equal(capped.windowShortened,false,'one node\'s window is never shortened');
+ await assert.rejects(api.getMeshReachOf({node:'not-a-key'}),e=>e instanceof SierraApiError&&e.status===400&&e.codeName==='INVALID_ARGUMENT');
+ await assert.rejects(api.getMeshReachOf({node:'meshcore:'+'9'.repeat(64)}),e=>e instanceof SierraApiError&&e.status===404&&e.codeName==='NOT_FOUND');
+ await assert.rejects(recording(body=>{delete body.radios[0].hopsMedian;}).api.getMeshReachOf({node:RIDGE}));
+ await assert.rejects(recording(body=>{delete body.nodes[0].hopsMin;}).api.getMeshAdvertReach());
+});
+test('a summary refused under load is a 503 the caller can retry: retryAfter is the server\'s wait, and nothing retries by itself',async()=>{
+ // What the API answers while as many summaries as it computes at once are running.
+ let calls=0;
+ const busy=createSierraClient({fetch:async()=>{calls++;return new Response(JSON.stringify({code:14,codeName:'UNAVAILABLE',message:'synthetic: the server is computing as many summaries as it does at once',details:[]}),{status:503,headers:{'Content-Type':'application/json','Retry-After':'7'}});}});
+ for(const load of [()=>busy.getMeshHeardFrom(),()=>busy.getMeshAdvertReach(),()=>busy.getMeshReachOf({node:RIDGE})]){
+  await assert.rejects(load(),e=>e instanceof SierraApiError&&e.status===503&&e.codeName==='UNAVAILABLE'&&e.retryAfter==='7'&&Number(e.retryAfter)===7);
+ }
+ assert.equal(calls,3,'one request each: the SDK never retries by itself');
+ // A caller's retry: wait retryAfter seconds, ask again, and get the answer.
+ let refused=true;const real=createFixtureFetch();
+ const api=createSierraClient({fetch:async(input,init)=>{if(refused){refused=false;return new Response(JSON.stringify({code:14,codeName:'UNAVAILABLE',message:'synthetic',details:[]}),{status:503,headers:{'Retry-After':'0'}});}return real(input,init);}});
+ // The documented recipe: the header's seconds when it is a finite number, a few seconds when it is absent (null) or an HTTP-date (NaN).
+ const waitSeconds=(e:SierraApiError,fallback=5)=>{const s=Number(e.retryAfter);return e.retryAfter!==null&&Number.isFinite(s)&&s>=0?s:fallback;};
+ const refusal=async(headers:Record<string,string>)=>{try{await createSierraClient({fetch:async()=>new Response('{}',{status:503,headers})}).getMeshHeardFrom();}catch(e){if(e instanceof SierraApiError)return e;}throw new Error('expected a 503');};
+ const bare=await refusal({}),dated=await refusal({'Retry-After':'Fri, 11 Dec 2026 05:00:00 GMT'});
+ assert.equal(bare.retryAfter,null);assert.equal(Number(bare.retryAfter),0,'why the unguarded recipe retries at once');assert.equal(waitSeconds(bare),5);
+ assert(Number.isNaN(Number(dated.retryAfter)),'why the unguarded recipe never fires a sane timer');assert.equal(waitSeconds(dated),5);
+ assert.equal(waitSeconds(await refusal({'Retry-After':'7'})),7);assert.equal(waitSeconds(await refusal({'Retry-After':'0'})),0);
+ const retrying=async<R,>(load:()=>Promise<R>):Promise<R>=>{try{return await load();}catch(e){if(!(e instanceof SierraApiError)||e.status!==503)throw e;await new Promise(done=>setTimeout(done,waitSeconds(e)*1000));return load();}};
+ assert.equal((await retrying(()=>api.getMeshHeardFrom())).data.radios.length,3);
+ // The fixtures' outage answers the same way on the three routes.
+ const down=createSierraClient({fetch:createFixtureFetch({scenario:'unavailable'})});
+ for(const load of [()=>down.getMeshHeardFrom(),()=>down.getMeshAdvertReach(),()=>down.getMeshReachOf({node:RIDGE})])await assert.rejects(load(),e=>e instanceof SierraApiError&&e.status===503&&e.retryAfter==='5','the API\'s Retry-After on a refused summary');
+ assert.equal((await createFixtureFetch({scenario:'unavailable'})('https://fixture.test/api/v1/mesh/delivery')).headers.get('Retry-After'),'1','every other outage keeps 1');
+});
+
+test('fixtures read a mesh window as the API does: the default start is 24 hours before the end asked for, then the end is brought back to now',async()=>{
+ const api=createSierraClient({fetch:createFixtureFetch()});const now=Date.parse(FIXTURE_NOW);const at=(hours:number)=>new Date(now+hours*3600000).toISOString().replace('.000Z','Z');
+ // An end more than 24 hours ahead leaves nothing: 200, from == to, no rows. On every windowed route.
+ const far={to:at(30)};
+ const packets=(await api.listMeshPackets(far)).data;assert.equal(packets.from,at(6));assert.equal(packets.to,packets.from);assert.deepEqual(packets.packets,[]);
+ const messages=(await api.listMeshMessages(far)).data;assert.equal(messages.to,messages.from);assert.deepEqual(messages.messages,[]);
+ const delivery=(await api.getMeshDelivery(far)).data;assert.equal(delivery.from,at(6));assert.equal(delivery.to,delivery.from);assert.deepEqual(delivery.activity,[]);assert(delivery.receivers.every(x=>x.buckets.length===0));
+ const heard=(await api.getMeshHeardFrom(far)).data;assert.equal(heard.to,heard.from);assert.deepEqual(heard.radios,[]);
+ const adverts=(await api.getMeshAdvertReach(far)).data;assert.equal(adverts.to,adverts.from);assert.deepEqual(adverts.nodes,[]);
+ const reach=(await api.getMeshReachOf({node:RIDGE,...far})).data;assert.equal(reach.to,reach.from);assert.deepEqual(reach.radios,[]);
+ // An end 2 hours ahead is a 22 hour window (from 14:00 the day before), not the last 24 hours.
+ const near=(await api.listMeshPackets({to:at(2)})).data;assert.equal(near.from,at(-22));assert.equal(near.to,FIXTURE_NOW);assert.equal(near.packets.length,8);
+ const nearHeard=(await api.getMeshHeardFrom({to:at(2)})).data;assert.equal(nearHeard.from,at(-22));assert.equal(nearHeard.to,FIXTURE_NOW);
+ // 13 hours ahead: the window starts at 01:00, after the 23:05 advert.
+ assert.deepEqual((await api.listMeshPackets({to:at(13)})).data.packets.map(x=>x.hash.slice(0,2)),['a1','a7','b2','c3','86','f6','97']);
+ assert.equal((await api.getMeshDelivery({to:at(13),bucket:'WINDOW'})).data.activity[0].hours,4);
+ // A window wholly in the future is not an error either.
+ const ahead=(await api.listMeshPackets({from:at(1),to:at(2)})).data;assert.equal(ahead.from,at(1));assert.equal(ahead.to,ahead.from);
+ await assert.rejects(api.listMeshPackets({from:at(2),to:at(1)}),e=>e instanceof SierraApiError&&e.status===400);
+});
+test('fixtures refuse a time that is not an RFC 3339 date-time, as the API does',async()=>{
+ const api=createSierraClient({fetch:createFixtureFetch()});
+ const refused=(e:unknown)=>e instanceof SierraApiError&&e.status===400&&e.codeName==='INVALID_ARGUMENT';
+ for(const bad of ['2026-11-01','2026-11-01T00:00:00','2026-11-01T00:00Z','2026-11-01t00:00:00z','2026-11-01 00:00:00Z','yesterday']){
+  for(const load of [()=>api.getMeshDelivery({from:bad}),()=>api.listMeshPackets({from:bad}),()=>api.listMeshPackets({to:bad}),()=>api.listMeshMessages({from:bad}),()=>api.getMeshHeardFrom({from:bad}),()=>api.getMeshAdvertReach({from:bad}),()=>api.getMeshReachOf({node:RIDGE,from:bad}),()=>api.getMeshPacket('a1'.repeat(8),{at:bad})])await assert.rejects(load(),refused,bad);
+ }
+ // An offset and fractional seconds are date-times.
+ assert.equal((await api.listMeshPackets({from:'2026-11-06T04:00:00-08:00'})).data.from,'2026-11-06T12:00:00Z');
+ assert.equal((await api.listMeshPackets({from:'2026-11-06T12:00:00.500Z'})).data.packets.length,8);
+});
+test('fixtures: an empty channel is no filter, and reach-of reads its node and ignores place as the API does',async()=>{
+ const api=createSierraClient({fetch:createFixtureFetch()});
+ // channel: '' is not "a channel that is not published" (400): it is no filter, and on packets it does not imply hasMessage.
+ assert.equal((await api.listMeshMessages({channel:''})).data.messages.length,3);
+ const packets=(await api.listMeshPackets({channel:''})).data.packets;assert.equal(packets.length,8);assert(packets.some(x=>x.message===null));
+ // The key's hex in either case, bare or prefixed; the prefix itself in lower case only.
+ const key=fixtureNodes[3].publicKey,ridge=(await api.getMeshReachOf({node:RIDGE})).data;
+ assert.deepEqual((await api.getMeshReachOf({node:'meshcore:'+key.toUpperCase()})).data,ridge);
+ for(const node of ['MESHCORE:'+key,'Meshcore:'+key])await assert.rejects(api.getMeshReachOf({node}),e=>e instanceof SierraApiError&&e.status===400&&e.codeName==='INVALID_ARGUMENT');
+ // It asks every listed radio: a place, known or not, and a radius change nothing.
+ const fetcher=createFixtureFetch();
+ for(const extra of ['&place=nowhere','&place=arnold','&radiusKm=99']){const response=await fetcher('https://fixture.test/api/v1/mesh/reach-of?node='+key+extra);assert.equal(response.status,200,extra);assert.deepEqual(await response.json(),ridge);}
+ // Everywhere else an unknown place is still a 404.
+ await assert.rejects(api.getMeshHeardFrom({place:'nowhere'}),e=>e instanceof SierraApiError&&e.status===404);
 });

@@ -3630,6 +3630,10 @@ export const fixtureData = {
     "truncated": false
   },
   "meshPackets": {
+    "channels": [
+      "Public",
+      "#fixture-trail"
+    ],
     "keptSince": "2026-10-31T12:00:00Z",
     "packets": [
       {
@@ -3841,11 +3845,133 @@ export const fixtureData = {
           "check": null,
           "copiesCapped": false,
           "firstHeardAt": "2026-11-07T11:40:00.120Z",
+          "firstHops": 0,
           "hash": "a1a1a1a1a1a1a1a1",
           "kind": "ADVERT",
           "maxHops": 2,
+          "message": null,
           "receivers": 3,
-          "route": "FLOOD"
+          "route": "FLOOD",
+          "sender": null
+        },
+        "unknown": [
+          {
+            "id": "meshcore:5555555555555555555555555555555555555555555555555555555555555555",
+            "name": "Pine Companion",
+            "placeIds": [
+              "area:ebbetts-pass",
+              "county:calaveras-county"
+            ]
+          }
+        ]
+      },
+      {
+        "copies": [
+          {
+            "heardAt": "2026-11-07T10:40:00Z",
+            "hops": 0,
+            "late": false,
+            "path": [],
+            "radio": {
+              "id": "meshcore:3333333333333333333333333333333333333333333333333333333333333333",
+              "name": "Valley Relay",
+              "placeIds": [
+                "area:ebbetts-pass",
+                "county:calaveras-county"
+              ]
+            },
+            "rssi": -88,
+            "snr": 10.0,
+            "timesHeard": 1
+          },
+          {
+            "heardAt": "2026-11-07T10:40:01.500Z",
+            "hops": 1,
+            "late": false,
+            "path": [
+              {
+                "candidates": 1,
+                "node": {
+                  "id": "meshcore:2222222222222222222222222222222222222222222222222222222222222222",
+                  "name": "Meadow Relay",
+                  "placeIds": [
+                    "area:ebbetts-pass",
+                    "county:calaveras-county"
+                  ]
+                },
+                "prefix": "2222"
+              }
+            ],
+            "radio": {
+              "id": "meshcore:1111111111111111111111111111111111111111111111111111111111111111",
+              "name": "Summit Relay",
+              "placeIds": [
+                "area:ebbetts-pass",
+                "county:calaveras-county"
+              ]
+            },
+            "rssi": -103,
+            "snr": 5.5,
+            "timesHeard": 1
+          }
+        ],
+        "links": [
+          {
+            "copies": 1,
+            "from": {
+              "candidates": 1,
+              "node": {
+                "id": "meshcore:2222222222222222222222222222222222222222222222222222222222222222",
+                "name": "Meadow Relay",
+                "placeIds": [
+                  "area:ebbetts-pass",
+                  "county:calaveras-county"
+                ]
+              },
+              "prefix": "2222"
+            },
+            "samePrefix": false,
+            "to": {
+              "candidates": 1,
+              "node": {
+                "id": "meshcore:1111111111111111111111111111111111111111111111111111111111111111",
+                "name": "Summit Relay",
+                "placeIds": [
+                  "area:ebbetts-pass",
+                  "county:calaveras-county"
+                ]
+              },
+              "prefix": ""
+            },
+            "toReceiver": true
+          }
+        ],
+        "notHeard": [
+          {
+            "id": "meshcore:6666666666666666666666666666666666666666666666666666666666666666",
+            "name": "Outside Relay",
+            "placeIds": []
+          }
+        ],
+        "packet": {
+          "check": null,
+          "copiesCapped": false,
+          "firstHeardAt": "2026-11-07T10:40:00Z",
+          "firstHops": 0,
+          "hash": "a7a7a7a7a7a7a7a7",
+          "kind": "ADVERT",
+          "maxHops": 1,
+          "message": null,
+          "receivers": 2,
+          "route": "FLOOD",
+          "sender": {
+            "id": "meshcore:4444444444444444444444444444444444444444444444444444444444444444",
+            "name": "Ridge Relay",
+            "placeIds": [
+              "area:ebbetts-pass",
+              "county:calaveras-county"
+            ]
+          }
         },
         "unknown": [
           {
@@ -4001,11 +4127,20 @@ export const fixtureData = {
           "check": null,
           "copiesCapped": false,
           "firstHeardAt": "2026-11-07T10:20:00Z",
+          "firstHops": 1,
           "hash": "b2b2b2b2b2b2b2b2",
           "kind": "CHANNEL_TEXT",
           "maxHops": 3,
+          "message": {
+            "channel": "#fixture-trail",
+            "corroboratedBy": 1,
+            "senderName": "Demo Hiker 2",
+            "sentAt": "2026-11-07T10:19:58Z",
+            "text": "Synthetic message: gate at the demo trailhead is open"
+          },
           "receivers": 2,
-          "route": "FLOOD"
+          "route": "FLOOD",
+          "sender": null
         },
         "unknown": [
           {
@@ -4098,11 +4233,14 @@ export const fixtureData = {
           },
           "copiesCapped": false,
           "firstHeardAt": "2026-11-07T10:15:01Z",
+          "firstHops": 1,
           "hash": "c3c3c3c3c3c3c3c3",
           "kind": "RADIO_CHECK",
           "maxHops": 1,
+          "message": null,
           "receivers": 1,
-          "route": "FLOOD"
+          "route": "FLOOD",
+          "sender": null
         },
         "unknown": [
           {
@@ -4117,6 +4255,468 @@ export const fixtureData = {
             "id": "meshcore:6666666666666666666666666666666666666666666666666666666666666666",
             "name": "Outside Relay",
             "placeIds": []
+          }
+        ]
+      },
+      {
+        "copies": [
+          {
+            "heardAt": "2026-11-07T09:40:00Z",
+            "hops": 2,
+            "late": false,
+            "path": [
+              {
+                "candidates": 0,
+                "node": null,
+                "prefix": "7e7e"
+              },
+              {
+                "candidates": 1,
+                "node": {
+                  "id": "meshcore:4444444444444444444444444444444444444444444444444444444444444444",
+                  "name": "Ridge Relay",
+                  "placeIds": [
+                    "area:ebbetts-pass",
+                    "county:calaveras-county"
+                  ]
+                },
+                "prefix": "4444"
+              }
+            ],
+            "radio": {
+              "id": "meshcore:6666666666666666666666666666666666666666666666666666666666666666",
+              "name": "Outside Relay",
+              "placeIds": []
+            },
+            "rssi": -109,
+            "snr": -1.25,
+            "timesHeard": 1
+          }
+        ],
+        "links": [
+          {
+            "copies": 1,
+            "from": {
+              "candidates": 0,
+              "node": null,
+              "prefix": "7e7e"
+            },
+            "samePrefix": false,
+            "to": {
+              "candidates": 1,
+              "node": {
+                "id": "meshcore:4444444444444444444444444444444444444444444444444444444444444444",
+                "name": "Ridge Relay",
+                "placeIds": [
+                  "area:ebbetts-pass",
+                  "county:calaveras-county"
+                ]
+              },
+              "prefix": "4444"
+            },
+            "toReceiver": false
+          },
+          {
+            "copies": 1,
+            "from": {
+              "candidates": 1,
+              "node": {
+                "id": "meshcore:4444444444444444444444444444444444444444444444444444444444444444",
+                "name": "Ridge Relay",
+                "placeIds": [
+                  "area:ebbetts-pass",
+                  "county:calaveras-county"
+                ]
+              },
+              "prefix": "4444"
+            },
+            "samePrefix": false,
+            "to": {
+              "candidates": 1,
+              "node": {
+                "id": "meshcore:6666666666666666666666666666666666666666666666666666666666666666",
+                "name": "Outside Relay",
+                "placeIds": []
+              },
+              "prefix": ""
+            },
+            "toReceiver": true
+          }
+        ],
+        "notHeard": [
+          {
+            "id": "meshcore:1111111111111111111111111111111111111111111111111111111111111111",
+            "name": "Summit Relay",
+            "placeIds": [
+              "area:ebbetts-pass",
+              "county:calaveras-county"
+            ]
+          },
+          {
+            "id": "meshcore:3333333333333333333333333333333333333333333333333333333333333333",
+            "name": "Valley Relay",
+            "placeIds": [
+              "area:ebbetts-pass",
+              "county:calaveras-county"
+            ]
+          }
+        ],
+        "packet": {
+          "check": null,
+          "copiesCapped": false,
+          "firstHeardAt": "2026-11-07T09:40:00Z",
+          "firstHops": 2,
+          "hash": "8686868686868686",
+          "kind": "CHANNEL_TEXT",
+          "maxHops": 2,
+          "message": {
+            "channel": "Public",
+            "corroboratedBy": 0,
+            "senderName": "<b>Not A Ranger</b>",
+            "sentAt": "2026-11-07T09:39:57Z",
+            "text": "Synthetic message: a name is whatever was typed & proves nothing"
+          },
+          "receivers": 1,
+          "route": "FLOOD",
+          "sender": null
+        },
+        "unknown": [
+          {
+            "id": "meshcore:5555555555555555555555555555555555555555555555555555555555555555",
+            "name": "Pine Companion",
+            "placeIds": [
+              "area:ebbetts-pass",
+              "county:calaveras-county"
+            ]
+          }
+        ]
+      },
+      {
+        "copies": [
+          {
+            "heardAt": "2026-11-07T09:10:00Z",
+            "hops": 0,
+            "late": false,
+            "path": [],
+            "radio": {
+              "id": "meshcore:1111111111111111111111111111111111111111111111111111111111111111",
+              "name": "Summit Relay",
+              "placeIds": [
+                "area:ebbetts-pass",
+                "county:calaveras-county"
+              ]
+            },
+            "rssi": -86,
+            "snr": 9.5,
+            "timesHeard": 1
+          },
+          {
+            "heardAt": "2026-11-07T09:10:01.200Z",
+            "hops": 1,
+            "late": false,
+            "path": [
+              {
+                "candidates": 1,
+                "node": {
+                  "id": "meshcore:2222222222222222222222222222222222222222222222222222222222222222",
+                  "name": "Meadow Relay",
+                  "placeIds": [
+                    "area:ebbetts-pass",
+                    "county:calaveras-county"
+                  ]
+                },
+                "prefix": "2222"
+              }
+            ],
+            "radio": {
+              "id": "meshcore:3333333333333333333333333333333333333333333333333333333333333333",
+              "name": "Valley Relay",
+              "placeIds": [
+                "area:ebbetts-pass",
+                "county:calaveras-county"
+              ]
+            },
+            "rssi": -100,
+            "snr": 6.0,
+            "timesHeard": 1
+          }
+        ],
+        "links": [
+          {
+            "copies": 1,
+            "from": {
+              "candidates": 1,
+              "node": {
+                "id": "meshcore:2222222222222222222222222222222222222222222222222222222222222222",
+                "name": "Meadow Relay",
+                "placeIds": [
+                  "area:ebbetts-pass",
+                  "county:calaveras-county"
+                ]
+              },
+              "prefix": "2222"
+            },
+            "samePrefix": false,
+            "to": {
+              "candidates": 1,
+              "node": {
+                "id": "meshcore:3333333333333333333333333333333333333333333333333333333333333333",
+                "name": "Valley Relay",
+                "placeIds": [
+                  "area:ebbetts-pass",
+                  "county:calaveras-county"
+                ]
+              },
+              "prefix": ""
+            },
+            "toReceiver": true
+          }
+        ],
+        "notHeard": [
+          {
+            "id": "meshcore:6666666666666666666666666666666666666666666666666666666666666666",
+            "name": "Outside Relay",
+            "placeIds": []
+          }
+        ],
+        "packet": {
+          "check": null,
+          "copiesCapped": false,
+          "firstHeardAt": "2026-11-07T09:10:00Z",
+          "firstHops": 0,
+          "hash": "f6f6f6f6f6f6f6f6",
+          "kind": "CHANNEL_TEXT",
+          "maxHops": 1,
+          "message": {
+            "channel": "Public",
+            "corroboratedBy": 2,
+            "senderName": "Demo Base",
+            "sentAt": "2024-01-01T00:00:12Z",
+            "text": "Synthetic message: radio test from the demo base"
+          },
+          "receivers": 2,
+          "route": "FLOOD",
+          "sender": null
+        },
+        "unknown": [
+          {
+            "id": "meshcore:5555555555555555555555555555555555555555555555555555555555555555",
+            "name": "Pine Companion",
+            "placeIds": [
+              "area:ebbetts-pass",
+              "county:calaveras-county"
+            ]
+          }
+        ]
+      },
+      {
+        "copies": [
+          {
+            "heardAt": "2026-11-07T08:30:00Z",
+            "hops": 1,
+            "late": false,
+            "path": [
+              {
+                "candidates": 1,
+                "node": {
+                  "id": "meshcore:2222222222222222222222222222222222222222222222222222222222222222",
+                  "name": "Meadow Relay",
+                  "placeIds": [
+                    "area:ebbetts-pass",
+                    "county:calaveras-county"
+                  ]
+                },
+                "prefix": "2222"
+              }
+            ],
+            "radio": {
+              "id": "meshcore:1111111111111111111111111111111111111111111111111111111111111111",
+              "name": "Summit Relay",
+              "placeIds": [
+                "area:ebbetts-pass",
+                "county:calaveras-county"
+              ]
+            },
+            "rssi": -99,
+            "snr": 7.0,
+            "timesHeard": 1
+          },
+          {
+            "heardAt": "2026-11-07T08:30:02Z",
+            "hops": 3,
+            "late": false,
+            "path": [
+              {
+                "candidates": 1,
+                "node": {
+                  "id": "meshcore:2222222222222222222222222222222222222222222222222222222222222222",
+                  "name": "Meadow Relay",
+                  "placeIds": [
+                    "area:ebbetts-pass",
+                    "county:calaveras-county"
+                  ]
+                },
+                "prefix": "2222"
+              },
+              {
+                "candidates": 1,
+                "node": {
+                  "id": "meshcore:4444444444444444444444444444444444444444444444444444444444444444",
+                  "name": "Ridge Relay",
+                  "placeIds": [
+                    "area:ebbetts-pass",
+                    "county:calaveras-county"
+                  ]
+                },
+                "prefix": "4444"
+              },
+              {
+                "candidates": 0,
+                "node": null,
+                "prefix": "7e7e"
+              }
+            ],
+            "radio": {
+              "id": "meshcore:6666666666666666666666666666666666666666666666666666666666666666",
+              "name": "Outside Relay",
+              "placeIds": []
+            },
+            "rssi": -113,
+            "snr": -4.0,
+            "timesHeard": 1
+          }
+        ],
+        "links": [
+          {
+            "copies": 1,
+            "from": {
+              "candidates": 1,
+              "node": {
+                "id": "meshcore:2222222222222222222222222222222222222222222222222222222222222222",
+                "name": "Meadow Relay",
+                "placeIds": [
+                  "area:ebbetts-pass",
+                  "county:calaveras-county"
+                ]
+              },
+              "prefix": "2222"
+            },
+            "samePrefix": false,
+            "to": {
+              "candidates": 1,
+              "node": {
+                "id": "meshcore:1111111111111111111111111111111111111111111111111111111111111111",
+                "name": "Summit Relay",
+                "placeIds": [
+                  "area:ebbetts-pass",
+                  "county:calaveras-county"
+                ]
+              },
+              "prefix": ""
+            },
+            "toReceiver": true
+          },
+          {
+            "copies": 1,
+            "from": {
+              "candidates": 1,
+              "node": {
+                "id": "meshcore:2222222222222222222222222222222222222222222222222222222222222222",
+                "name": "Meadow Relay",
+                "placeIds": [
+                  "area:ebbetts-pass",
+                  "county:calaveras-county"
+                ]
+              },
+              "prefix": "2222"
+            },
+            "samePrefix": false,
+            "to": {
+              "candidates": 1,
+              "node": {
+                "id": "meshcore:4444444444444444444444444444444444444444444444444444444444444444",
+                "name": "Ridge Relay",
+                "placeIds": [
+                  "area:ebbetts-pass",
+                  "county:calaveras-county"
+                ]
+              },
+              "prefix": "4444"
+            },
+            "toReceiver": false
+          },
+          {
+            "copies": 1,
+            "from": {
+              "candidates": 1,
+              "node": {
+                "id": "meshcore:4444444444444444444444444444444444444444444444444444444444444444",
+                "name": "Ridge Relay",
+                "placeIds": [
+                  "area:ebbetts-pass",
+                  "county:calaveras-county"
+                ]
+              },
+              "prefix": "4444"
+            },
+            "samePrefix": false,
+            "to": {
+              "candidates": 0,
+              "node": null,
+              "prefix": "7e7e"
+            },
+            "toReceiver": false
+          },
+          {
+            "copies": 1,
+            "from": {
+              "candidates": 0,
+              "node": null,
+              "prefix": "7e7e"
+            },
+            "samePrefix": false,
+            "to": {
+              "candidates": 1,
+              "node": {
+                "id": "meshcore:6666666666666666666666666666666666666666666666666666666666666666",
+                "name": "Outside Relay",
+                "placeIds": []
+              },
+              "prefix": ""
+            },
+            "toReceiver": true
+          }
+        ],
+        "notHeard": [],
+        "packet": {
+          "check": null,
+          "copiesCapped": false,
+          "firstHeardAt": "2026-11-07T08:30:00Z",
+          "firstHops": 1,
+          "hash": "9797979797979797",
+          "kind": "CHANNEL_TEXT",
+          "maxHops": 3,
+          "message": null,
+          "receivers": 2,
+          "route": "FLOOD",
+          "sender": null
+        },
+        "unknown": [
+          {
+            "id": "meshcore:3333333333333333333333333333333333333333333333333333333333333333",
+            "name": "Valley Relay",
+            "placeIds": [
+              "area:ebbetts-pass",
+              "county:calaveras-county"
+            ]
+          },
+          {
+            "id": "meshcore:5555555555555555555555555555555555555555555555555555555555555555",
+            "name": "Pine Companion",
+            "placeIds": [
+              "area:ebbetts-pass",
+              "county:calaveras-county"
+            ]
           }
         ]
       },
@@ -4160,11 +4760,21 @@ export const fixtureData = {
           "check": null,
           "copiesCapped": false,
           "firstHeardAt": "2026-11-06T23:05:00Z",
+          "firstHops": null,
           "hash": "d4d4d4d4d4d4d4d4",
           "kind": "ADVERT",
           "maxHops": null,
+          "message": null,
           "receivers": 1,
-          "route": "NOT_FLOODED"
+          "route": "NOT_FLOODED",
+          "sender": {
+            "id": "meshcore:2222222222222222222222222222222222222222222222222222222222222222",
+            "name": "Meadow Relay",
+            "placeIds": [
+              "area:ebbetts-pass",
+              "county:calaveras-county"
+            ]
+          }
         },
         "unknown": [
           {
@@ -4209,11 +4819,14 @@ export const fixtureData = {
           "check": null,
           "copiesCapped": false,
           "firstHeardAt": "2026-11-05T09:00:00Z",
+          "firstHops": 0,
           "hash": "e5e5e5e5e5e5e5e5",
           "kind": "CHANNEL_DATA",
           "maxHops": 0,
+          "message": null,
           "receivers": 1,
-          "route": "FLOOD"
+          "route": "FLOOD",
+          "sender": null
         },
         "unknown": [
           {

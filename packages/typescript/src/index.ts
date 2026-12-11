@@ -12,6 +12,8 @@ export type ClientOptions = { baseUrl?: string; fetch?: typeof fetch; timeoutMs?
 export type EventQuery = NonNullable<T.GridServiceListEventsData['query']>;
 export type HistoryQuery = NonNullable<T.GridServiceListHistoryData['query']> & { from: string; to: string };
 export type SearchQuery = NonNullable<T.GridServiceSearchData['query']> & { q: string };
+/** `node` is the node's event id (`meshcore:{public key}`) or its 64-character public key. */
+export type MeshReachOfQuery = NonNullable<T.GridServiceGetMeshReachOfData['query']> & { node: string };
 export type MapLayer = T.GetMapLayerData['path']['layer'];
 /** Public read-only client. All returned JSON is validated against generated Zod schemas. */
 export function createSierraClient(config: ClientOptions = {}) {
@@ -70,6 +72,14 @@ export function createSierraClient(config: ClientOptions = {}) {
     listMeshPackets: (query: NonNullable<T.GridServiceListMeshPacketsData['query']> = {}, options: RequestOptions = {}) => request(`/api/v1/mesh/packets`, schemas.zGridServiceListMeshPacketsResponse, query, options),
     /** One broadcast packet and each gateway radio's record of it. `notHeard` radios were listening and did not receive it; `unknown` ones cannot be said either way and are never a miss. A hash not on record is a 404 (`SierraApiError`). */
     getMeshPacket: (hash: string, query: NonNullable<T.GridServiceGetMeshPacketData['query']> = {}, options: RequestOptions = {}) => request(`/api/v1/mesh/packets/${encodeURIComponent(hash)}`, schemas.zGridServiceGetMeshPacketResponse, query, options),
+    /** Text messages heard on the PUBLIC channels the Grid lists in `channels`, newest first. `senderName` and `text` are what a stranger typed: the name is not verified, show both as plain text. `receivers` are radios with a copy of the packet, not confirmations of its wording; that is `corroboratedBy`, which can be 1 (one gateway host) or 0. Pages like `listMeshPackets`: `before`/`nextBefore` while `truncated`. */
+    listMeshMessages: (query: NonNullable<T.GridServiceListMeshMessagesData['query']> = {}, options: RequestOptions = {}) => request(`/api/v1/mesh/messages`, schemas.zGridServiceListMeshMessagesResponse, query, options),
+    /** Per gateway radio, the key prefixes it received broadcast packets by (the last repeater on their path). A row is a prefix, not a node. Whole hours; leave `from` and `to` out for the answer the Grid keeps. Under load a 503 `SierraApiError` whose `retryAfter` is the seconds to wait before asking again. */
+    getMeshHeardFrom: (query: NonNullable<T.GridServiceGetMeshHeardFromData['query']> = {}, options: RequestOptions = {}) => request(`/api/v1/mesh/heard-from`, schemas.zGridServiceGetMeshHeardFromResponse, query, options),
+    /** The mesh nodes whose adverts the gateway radios recorded, and by how many of them. Being heard, one way: a node missing here was not necessarily out of reach. Whole hours; a 503 `SierraApiError` with `retryAfter` under load, as `getMeshHeardFrom`. */
+    getMeshAdvertReach: (query: NonNullable<T.GridServiceGetMeshAdvertReachData['query']> = {}, options: RequestOptions = {}) => request(`/api/v1/mesh/advert-reach`, schemas.zGridServiceGetMeshAdvertReachResponse, query, options),
+    /** Which gateway radios recorded one node's adverts, and through how many repeaters. An empty `radios` is not proof the node is out of reach. A 503 `SierraApiError` with `retryAfter` is possible and rare. */
+    getMeshReachOf: (query: MeshReachOfQuery, options: RequestOptions = {}) => request(`/api/v1/mesh/reach-of`, schemas.zGridServiceGetMeshReachOfResponse, query, options),
     /** The finder: the best few matches of each kind for a name or text. Not paged; use listEvents({q}) for every match. */
     search: (query: SearchQuery, options: RequestOptions = {}) => request(`/api/v1/search`, schemas.zGridServiceSearchResponse, query, options),
     listHistory: (query: HistoryQuery, options: RequestOptions = {}) => {
