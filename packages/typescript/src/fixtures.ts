@@ -17,6 +17,10 @@ const delivery = s.zV1MeshDelivery.parse(fixtureData.meshDelivery);
 const packetDetails = fixtureData.meshPackets.packets.map(x=>s.zV1MeshPacketDetail.parse(x));
 const HOUR_MS=3600000;
 // Reads of the raw packet record other than the packet routes themselves (0.15.0).
+// The summaries the API refuses under load: their 503 says `Retry-After: 5`.
+const MESH_SUMMARIES=['/api/v1/mesh/heard-from','/api/v1/mesh/advert-reach','/api/v1/mesh/reach-of'];
+// A time as the API reads one: RFC 3339 with seconds and an offset, upper-case T and Z. A date alone is refused.
+const RFC3339=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$/;
 const MESH_RECORD_READS=['/api/v1/mesh/messages','/api/v1/mesh/heard-from','/api/v1/mesh/advert-reach','/api/v1/mesh/reach-of'];
 const median=(values:number[])=>{const v=[...values].sort((a,b)=>a-b),mid=v.length>>1;return v.length%2?v[mid]:(v[mid-1]+v[mid])/2;};
 const stamp=(ms:number)=>new Date(ms).toISOString().replace('.000Z','Z');
@@ -107,12 +111,12 @@ export function createFixtureFetch({scenario='normal'}: {scenario?:FixtureScenar
  return async (input,init) => {
   const req=new Request(input,init);req.signal.throwIfAborted();const url=new URL(req.url);const q=url.searchParams;
   const reply=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json','X-Sierra-Fixture':scenario}});
-  const unavailable=(plain=false)=>new Response(plain?'Synthetic deployment handoff':JSON.stringify({code:14,codeName:'UNAVAILABLE',message:'Synthetic data service unavailable',details:[]}),{status:503,headers:{'Content-Type':plain?'text/plain':'application/json','Retry-After':'1','X-Sierra-Fixture':scenario}});
+  const unavailable=(plain=false,retryAfter='1')=>new Response(plain?'Synthetic deployment handoff':JSON.stringify({code:14,codeName:'UNAVAILABLE',message:'Synthetic data service unavailable',details:[]}),{status:503,headers:{'Content-Type':plain?'text/plain':'application/json','Retry-After':retryAfter,'X-Sierra-Fixture':scenario}});
   const lastSuccessAt=scenario==='unavailable'?null:scenario==='stale'?STALE_LAST_SUCCESS:FIXTURE_NOW;
   const error=(message:string,status=400)=>reply({code:status===404?5:3,codeName:status===404?'NOT_FOUND':'INVALID_ARGUMENT',message,details:[]},status);
   if(req.method!=='GET')return error('Fixtures support public GET only',405);
   const path=decodeURIComponent(url.pathname);const place=q.get('place');
-  if(scenario==='unavailable'&&(path==='/api/v1/events'||path.startsWith('/api/v1/events/')||path==='/api/v1/history'||path==='/api/v1/mesh/telemetry'||path==='/api/v1/mesh/links'||path==='/api/v1/mesh/delivery'||path==='/api/v1/mesh/packets'||path.startsWith('/api/v1/mesh/packets/')||MESH_RECORD_READS.includes(path)))return unavailable(path==='/api/v1/mesh/links');
+  if(scenario==='unavailable'&&(path==='/api/v1/events'||path.startsWith('/api/v1/events/')||path==='/api/v1/history'||path==='/api/v1/mesh/telemetry'||path==='/api/v1/mesh/links'||path==='/api/v1/mesh/delivery'||path==='/api/v1/mesh/packets'||path.startsWith('/api/v1/mesh/packets/')||MESH_RECORD_READS.includes(path)))return unavailable(path==='/api/v1/mesh/links',MESH_SUMMARIES.includes(path)?'5':'1');
   const allowed = new Set(['place','layer','status','severityMin','since','pageSize','pageToken','geometryFormat','from','to','node','window','kind','q','qTyping','counts','collapse','limit','bucket','radiusKm','before','at','channel','hasMessage']);
   for(const key of q.keys())if(!allowed.has(key))return error(`Unsupported fixture parameter: ${key}`);
   if(q.has('geometryFormat')&&q.get('geometryFormat')!=='OBJECT')return error('Fixtures support OBJECT geometry only');
@@ -120,7 +124,8 @@ export function createFixtureFetch({scenario='normal'}: {scenario?:FixtureScenar
   // Enum parameters as the API reads them: repeated or comma-separated, any case, and an unknown value is a 400 (never an empty result).
   const listed=(key:string)=>q.getAll(key).flatMap(x=>x.split(',')).map(x=>x.trim()).filter(Boolean);
   const unknown=(key:string,known:readonly string[],hint='')=>{const bad=listed(key).find(x=>!known.includes(x.toUpperCase()));return bad===undefined?null:error(`unknown ${key}: ${JSON.stringify(bad)}${hint}`);};
-  if(place&&!foundPlace(place))return error('Unknown fixture place',404);
+  // reach-of asks every listed radio: it reads no `place`, so an unknown one is ignored there, as the API does.
+  if(place&&!foundPlace(place)&&path!=='/api/v1/mesh/reach-of')return error('Unknown fixture place',404);
   const filters=(items:typeof events)=>{
    let result=scenario==='empty'?[]:items;
    for(const key of ['layer','status'] as const){const values=listed(key).map(x=>x.toUpperCase()).map(x=>key==='layer'?layerAlias[x]??x:x);if(values.length)result=result.filter(x=>values.includes(x[key]));}
@@ -237,17 +242,21 @@ export function createFixtureFetch({scenario='normal'}: {scenario?:FixtureScenar
    // A proto enum parameter: its upper-case name or its number; anything else (lower case too) is refused.
    const named=(key:string,names:readonly string[])=>{const raw=q.get(key)??'';const name=/^\d+$/.test(raw)?names[Number(raw)]:raw;return raw===''?names[0]:names.includes(name)?name:null;};
    const now=Date.parse(FIXTURE_NOW);
-   const toAsked=Math.min(q.has('to')?Date.parse(q.get('to')!):now,now),fromAsked=q.has('from')?Date.parse(q.get('from')!):toAsked-24*HOUR_MS;
-   const radiusKm=Number(q.get('radiusKm')||0);if(!(radiusKm>=0&&radiusKm<=50))return error('radiusKm must be between 0 and 50');
+   for(const key of ['from','to','at'])if(q.has(key)&&!(RFC3339.test(q.get(key)!)&&Number.isFinite(Date.parse(q.get(key)!))))return error(`parsing field ${JSON.stringify(key)}: ${JSON.stringify(q.get(key))} is not an RFC 3339 date-time`);
+   // The window as the API works it out: the default start is 24 hours before the end ASKED for, and only then is the end
+   // brought back to now. So an end in the future shortens the window, and one more than 24 hours ahead leaves nothing: from == to.
+   const toGiven=q.has('to')?Date.parse(q.get('to')!):now,fromAsked=q.has('from')?Date.parse(q.get('from')!):toGiven-24*HOUR_MS;
+   if(!(fromAsked<toGiven))return error('from must be before to');
+   const toAsked=Math.max(fromAsked,Math.min(toGiven,now));
+   const radiusKm=path==='/api/v1/mesh/reach-of'?0:Number(q.get('radiusKm')||0);if(!(radiusKm>=0&&radiusKm<=50))return error('radiusKm must be between 0 and 50');
    const selected=place?foundPlace(place):undefined;
    const whole=(ms:number)=>Math.floor(ms/HOUR_MS)*HOUR_MS;
    if(path==='/api/v1/mesh/delivery'){
     const size=named('bucket',['MESH_DELIVERY_BUCKET_SIZE_UNSPECIFIED','HOUR','DAY','WINDOW']);
     if(size===null)return error(`unknown bucket: ${JSON.stringify(q.get('bucket'))} (HOUR, DAY or WINDOW)`);
-    if(!(fromAsked<toAsked))return error('from must be before to');
-    if(toAsked-fromAsked>31*24*HOUR_MS)return error('the window is at most 31 days');
-    if(size==='HOUR'&&toAsked-fromAsked>7*24*HOUR_MS)return error('bucket HOUR answers at most 7 days: ask for DAY or a shorter window');
-    const {places:rows,...answer}=deliveryAnswer(scenario,whole(fromAsked),whole(toAsked),size==='HOUR'||size==='DAY'||size==='WINDOW'?size:toAsked-fromAsked<=72*HOUR_MS?'HOUR':'DAY',selected,radiusKm||10);
+    if(toGiven-fromAsked>31*24*HOUR_MS)return error('the window is at most 31 days');
+    if(size==='HOUR'&&toGiven-fromAsked>7*24*HOUR_MS)return error('bucket HOUR answers at most 7 days: ask for DAY or a shorter window');
+    const {places:rows,...answer}=deliveryAnswer(scenario,whole(fromAsked),whole(toAsked),size==='HOUR'||size==='DAY'||size==='WINDOW'?size:toGiven-fromAsked<=72*HOUR_MS?'HOUR':'DAY',selected,radiusKm||10);
     return reply({...answer,places:rows.map(x=>({...x,buckets:x.buckets.map(({comparedThrough:_,...bucket})=>bucket)}))});
    }
    const scope=deliveryScope(selected,radiusKm||10);
@@ -261,11 +270,11 @@ export function createFixtureFetch({scenario='normal'}: {scenario?:FixtureScenar
     const messages=path==='/api/v1/mesh/messages';
     const kind=messages?'':named('kind',['MESH_PACKET_KIND_UNSPECIFIED','ADVERT','CHANNEL_TEXT','CHANNEL_DATA','RADIO_CHECK']);
     if(kind===null)return error(`unknown kind: ${JSON.stringify(q.get('kind'))}`);
-    if(!(fromAsked<toAsked))return error('from must be before to');
     const limit=Number(q.get('limit')||0),offset=Number(q.get('before')||0);
     if(!Number.isInteger(limit)||limit<0)return error('limit must not be negative');
     if(!Number.isInteger(offset)||offset<0)return error('Invalid fixture before');
-    const channel=q.get('channel');
+    // An empty `channel` is no filter, and does not imply `hasMessage`.
+    const channel=q.get('channel')||null;
     if(channel!==null&&!channels.includes(channel))return error(`channel ${JSON.stringify(channel)} is not a public channel this server publishes`);
     // `channel` implies `hasMessage`: only packets that carry a published message.
     const withMessage=messages||channel!==null||q.get('hasMessage')==='true';
@@ -282,7 +291,6 @@ export function createFixtureFetch({scenario='normal'}: {scenario?:FixtureScenar
    }
    if(MESH_RECORD_READS.includes(path)){
     // Summaries of the raw record over whole hours: the bounds move down to the hour and the answer says what it covered.
-    if(!(fromAsked<toAsked))return error('from must be before to');
     const to=whole(toAsked);let from=whole(keptSince?Math.max(fromAsked,Date.parse(keptSince)):fromAsked),windowShortened=false;
     // Partial: the radios recorded more than one request reads, so whole hours are dropped from the old end. One node's adverts are never shortened.
     if(scenario==='partial'&&path!=='/api/v1/mesh/reach-of'&&to-from>12*HOUR_MS){from=to-12*HOUR_MS;windowShortened=true;}
@@ -322,7 +330,8 @@ export function createFixtureFetch({scenario='normal'}: {scenario?:FixtureScenar
      return reply({...window,scope:scopeUsed,radiosAsked:listed.length,totalNodes:rows.length,truncated:rows.length>most,nodes:rows.slice(0,most)});
     }
     // reach-of: one node's adverts, radio by radio. Every listed radio is asked; there is no `place`.
-    const key=(q.get('node')??'').toLowerCase().replace(/^meshcore:/,'');
+    // The key's hex may be in either case; the `meshcore:` prefix is lower case only.
+    const asked=q.get('node')??'',key=(asked.startsWith('meshcore:')?asked.slice('meshcore:'.length):asked).toLowerCase();
     if(!/^[a-f0-9]{64}$/.test(key))return error('node: want a node id (meshcore:{public key}) or a 64-character public key');
     const node=events.find(x=>x.mesh?.publicKey===key);if(!node)return error('no mesh node with that key',404);
     const copies=heard(d=>d.packet.kind==='ADVERT'&&d.packet.sender?.id===node.id,true);

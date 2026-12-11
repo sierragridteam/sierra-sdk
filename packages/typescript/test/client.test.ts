@@ -687,9 +687,63 @@ test('a summary refused under load is a 503 the caller can retry: retryAfter is 
  // A caller's retry: wait retryAfter seconds, ask again, and get the answer.
  let refused=true;const real=createFixtureFetch();
  const api=createSierraClient({fetch:async(input,init)=>{if(refused){refused=false;return new Response(JSON.stringify({code:14,codeName:'UNAVAILABLE',message:'synthetic',details:[]}),{status:503,headers:{'Retry-After':'0'}});}return real(input,init);}});
- const retrying=async<R,>(load:()=>Promise<R>):Promise<R>=>{try{return await load();}catch(e){if(!(e instanceof SierraApiError)||e.status!==503||e.retryAfter===null)throw e;await new Promise(done=>setTimeout(done,Number(e.retryAfter)*1000));return load();}};
+ // The documented recipe: the header's seconds when it is a finite number, a few seconds when it is absent (null) or an HTTP-date (NaN).
+ const waitSeconds=(e:SierraApiError,fallback=5)=>{const s=Number(e.retryAfter);return e.retryAfter!==null&&Number.isFinite(s)&&s>=0?s:fallback;};
+ const refusal=async(headers:Record<string,string>)=>{try{await createSierraClient({fetch:async()=>new Response('{}',{status:503,headers})}).getMeshHeardFrom();}catch(e){if(e instanceof SierraApiError)return e;}throw new Error('expected a 503');};
+ const bare=await refusal({}),dated=await refusal({'Retry-After':'Fri, 11 Dec 2026 05:00:00 GMT'});
+ assert.equal(bare.retryAfter,null);assert.equal(Number(bare.retryAfter),0,'why the unguarded recipe retries at once');assert.equal(waitSeconds(bare),5);
+ assert(Number.isNaN(Number(dated.retryAfter)),'why the unguarded recipe never fires a sane timer');assert.equal(waitSeconds(dated),5);
+ assert.equal(waitSeconds(await refusal({'Retry-After':'7'})),7);assert.equal(waitSeconds(await refusal({'Retry-After':'0'})),0);
+ const retrying=async<R,>(load:()=>Promise<R>):Promise<R>=>{try{return await load();}catch(e){if(!(e instanceof SierraApiError)||e.status!==503)throw e;await new Promise(done=>setTimeout(done,waitSeconds(e)*1000));return load();}};
  assert.equal((await retrying(()=>api.getMeshHeardFrom())).data.radios.length,3);
  // The fixtures' outage answers the same way on the three routes.
  const down=createSierraClient({fetch:createFixtureFetch({scenario:'unavailable'})});
- for(const load of [()=>down.getMeshHeardFrom(),()=>down.getMeshAdvertReach(),()=>down.getMeshReachOf({node:RIDGE})])await assert.rejects(load(),e=>e instanceof SierraApiError&&e.status===503&&e.retryAfter==='1');
+ for(const load of [()=>down.getMeshHeardFrom(),()=>down.getMeshAdvertReach(),()=>down.getMeshReachOf({node:RIDGE})])await assert.rejects(load(),e=>e instanceof SierraApiError&&e.status===503&&e.retryAfter==='5','the API\'s Retry-After on a refused summary');
+ assert.equal((await createFixtureFetch({scenario:'unavailable'})('https://fixture.test/api/v1/mesh/delivery')).headers.get('Retry-After'),'1','every other outage keeps 1');
+});
+
+test('fixtures read a mesh window as the API does: the default start is 24 hours before the end asked for, then the end is brought back to now',async()=>{
+ const api=createSierraClient({fetch:createFixtureFetch()});const now=Date.parse(FIXTURE_NOW);const at=(hours:number)=>new Date(now+hours*3600000).toISOString().replace('.000Z','Z');
+ // An end more than 24 hours ahead leaves nothing: 200, from == to, no rows. On every windowed route.
+ const far={to:at(30)};
+ const packets=(await api.listMeshPackets(far)).data;assert.equal(packets.from,at(6));assert.equal(packets.to,packets.from);assert.deepEqual(packets.packets,[]);
+ const messages=(await api.listMeshMessages(far)).data;assert.equal(messages.to,messages.from);assert.deepEqual(messages.messages,[]);
+ const delivery=(await api.getMeshDelivery(far)).data;assert.equal(delivery.from,at(6));assert.equal(delivery.to,delivery.from);assert.deepEqual(delivery.activity,[]);assert(delivery.receivers.every(x=>x.buckets.length===0));
+ const heard=(await api.getMeshHeardFrom(far)).data;assert.equal(heard.to,heard.from);assert.deepEqual(heard.radios,[]);
+ const adverts=(await api.getMeshAdvertReach(far)).data;assert.equal(adverts.to,adverts.from);assert.deepEqual(adverts.nodes,[]);
+ const reach=(await api.getMeshReachOf({node:RIDGE,...far})).data;assert.equal(reach.to,reach.from);assert.deepEqual(reach.radios,[]);
+ // An end 2 hours ahead is a 22 hour window (from 14:00 the day before), not the last 24 hours.
+ const near=(await api.listMeshPackets({to:at(2)})).data;assert.equal(near.from,at(-22));assert.equal(near.to,FIXTURE_NOW);assert.equal(near.packets.length,8);
+ const nearHeard=(await api.getMeshHeardFrom({to:at(2)})).data;assert.equal(nearHeard.from,at(-22));assert.equal(nearHeard.to,FIXTURE_NOW);
+ // 13 hours ahead: the window starts at 01:00, after the 23:05 advert.
+ assert.deepEqual((await api.listMeshPackets({to:at(13)})).data.packets.map(x=>x.hash.slice(0,2)),['a1','a7','b2','c3','86','f6','97']);
+ assert.equal((await api.getMeshDelivery({to:at(13),bucket:'WINDOW'})).data.activity[0].hours,4);
+ // A window wholly in the future is not an error either.
+ const ahead=(await api.listMeshPackets({from:at(1),to:at(2)})).data;assert.equal(ahead.from,at(1));assert.equal(ahead.to,ahead.from);
+ await assert.rejects(api.listMeshPackets({from:at(2),to:at(1)}),e=>e instanceof SierraApiError&&e.status===400);
+});
+test('fixtures refuse a time that is not an RFC 3339 date-time, as the API does',async()=>{
+ const api=createSierraClient({fetch:createFixtureFetch()});
+ const refused=(e:unknown)=>e instanceof SierraApiError&&e.status===400&&e.codeName==='INVALID_ARGUMENT';
+ for(const bad of ['2026-11-01','2026-11-01T00:00:00','2026-11-01T00:00Z','2026-11-01t00:00:00z','2026-11-01 00:00:00Z','yesterday']){
+  for(const load of [()=>api.getMeshDelivery({from:bad}),()=>api.listMeshPackets({from:bad}),()=>api.listMeshPackets({to:bad}),()=>api.listMeshMessages({from:bad}),()=>api.getMeshHeardFrom({from:bad}),()=>api.getMeshAdvertReach({from:bad}),()=>api.getMeshReachOf({node:RIDGE,from:bad}),()=>api.getMeshPacket('a1'.repeat(8),{at:bad})])await assert.rejects(load(),refused,bad);
+ }
+ // An offset and fractional seconds are date-times.
+ assert.equal((await api.listMeshPackets({from:'2026-11-06T04:00:00-08:00'})).data.from,'2026-11-06T12:00:00Z');
+ assert.equal((await api.listMeshPackets({from:'2026-11-06T12:00:00.500Z'})).data.packets.length,8);
+});
+test('fixtures: an empty channel is no filter, and reach-of reads its node and ignores place as the API does',async()=>{
+ const api=createSierraClient({fetch:createFixtureFetch()});
+ // channel: '' is not "a channel that is not published" (400): it is no filter, and on packets it does not imply hasMessage.
+ assert.equal((await api.listMeshMessages({channel:''})).data.messages.length,3);
+ const packets=(await api.listMeshPackets({channel:''})).data.packets;assert.equal(packets.length,8);assert(packets.some(x=>x.message===null));
+ // The key's hex in either case, bare or prefixed; the prefix itself in lower case only.
+ const key=fixtureNodes[3].publicKey,ridge=(await api.getMeshReachOf({node:RIDGE})).data;
+ assert.deepEqual((await api.getMeshReachOf({node:'meshcore:'+key.toUpperCase()})).data,ridge);
+ for(const node of ['MESHCORE:'+key,'Meshcore:'+key])await assert.rejects(api.getMeshReachOf({node}),e=>e instanceof SierraApiError&&e.status===400&&e.codeName==='INVALID_ARGUMENT');
+ // It asks every listed radio: a place, known or not, and a radius change nothing.
+ const fetcher=createFixtureFetch();
+ for(const extra of ['&place=nowhere','&place=arnold','&radiusKm=99']){const response=await fetcher('https://fixture.test/api/v1/mesh/reach-of?node='+key+extra);assert.equal(response.status,200,extra);assert.deepEqual(await response.json(),ridge);}
+ // Everywhere else an unknown place is still a 404.
+ await assert.rejects(api.getMeshHeardFrom({place:'nowhere'}),e=>e instanceof SierraApiError&&e.status===404);
 });
