@@ -254,6 +254,7 @@ export const zMeshCheckReport = z.object({
 });
 
 export const zMeshHeardPacket = z.object({
+    advert: z.string().optional(),
     at: z.int(),
     channel: z.string().regex(/^[0-9a-fA-F]{2}$/).optional(),
     hash: z.string().regex(/^[0-9a-fA-F]{16}$/),
@@ -261,10 +262,18 @@ export const zMeshHeardPacket = z.object({
     hops: z.int().gte(0).lte(64).optional(),
     idx: z.int().gte(0).lte(4095),
     kind: z.int().gte(0).lte(15),
+    message: z.object({
+        channel: z.string(),
+        plain: z.string(),
+        sender: z.string().optional(),
+        sent_at: z.int().optional(),
+        text: z.string().optional()
+    }).optional(),
     path: z.string().optional(),
     route: z.int().gte(0).lte(3),
     rssi: z.int(),
     scoped: z.boolean().optional(),
+    sender: z.string().optional(),
     snr: z.number()
 });
 
@@ -282,9 +291,14 @@ export const zMeshHeardMessage = z.object({
  * `mesh.heard` (schema_version 1): what gateway radios received while
  * they listened, from the mesh relay (no other reporter is granted the
  * stream). A record says which packet a radio received, how it
- * travelled and how strong it was. It never carries a packet's payload:
- * no text, and for a direct message no sender or recipient. A receiver
- * is its radio's public key; no gateway is named.
+ * travelled and how strong it was. It carries a packet's payload in two
+ * cases only, each as a proof the server checks itself: an advert's
+ * payload (`advert`), and the plaintext of a message on a public
+ * channel the server lists (`message.plain`). Nothing of a direct
+ * message or of a private channel: no text, no sender, no recipient.
+ * A fact with no proof or whose proof fails is dropped, counted, and
+ * its record is kept. A receiver is its radio's public key; no
+ * gateway is named.
  *
  * Each message is one stretch of listening by one radio. A stretch with
  * no packets means it listened and heard nothing; time no message
@@ -703,6 +717,25 @@ export const zV1MeshDeliveryStream = z.object({
 });
 
 /**
+ * MeshPacketMessage is a text message heard on a public channel.
+ *
+ * **`senderName` and `text` are what a stranger typed into a radio.** The
+ * name is not verified and proves nothing about who sent the message:
+ * anyone can send under any name. Show both as plain text, escaped, never
+ * as markup. Characters a reader cannot see (Unicode control and format
+ * characters: direction marks, zero-width spaces and joiners; line and
+ * paragraph separators) were taken out before the message was kept; a
+ * name or a text with nothing else is not kept at all.
+ */
+export const zV1MeshPacketMessage = z.object({
+    channel: z.string(),
+    corroboratedBy: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    senderName: z.string(),
+    sentAt: z.iso.datetime({ offset: true }),
+    text: z.string()
+});
+
+/**
  * MeshPacketNode is a mesh node as `GET /api/v1/mesh/delivery` names a
  * radio: fetch `id` at `GET /api/v1/events/{id}` for where it is.
  */
@@ -710,6 +743,78 @@ export const zV1MeshPacketNode = z.object({
     id: z.string(),
     name: z.string(),
     placeIds: z.array(z.string())
+});
+
+/**
+ * MeshAdvertReachNode is one node and how widely its adverts were recorded.
+ */
+export const zV1MeshAdvertReachNode = z.object({
+    adverts: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    hopsMin: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullable(),
+    lastHeardAt: z.iso.datetime({ offset: true }),
+    node: zV1MeshPacketNode,
+    radios: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
+});
+
+/**
+ * MeshHeardFromRow is one key prefix a radio received copies by (the last
+ * hop on their path), or the packets' own senders taken together. A
+ * prefix, not a node: see `GET /api/v1/mesh/heard-from`.
+ */
+export const zV1MeshHeardFromRow = z.object({
+    candidates: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    copies: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    fromSender: z.boolean(),
+    lastHeardAt: z.iso.datetime({ offset: true }),
+    node: zV1MeshPacketNode.nullable(),
+    packets: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    prefix: z.string(),
+    rssiMedian: z.number(),
+    snrMedian: z.number()
+});
+
+/**
+ * MeshHeardFromRadio is one gateway radio's summary.
+ */
+export const zV1MeshHeardFromRadio = z.object({
+    copies: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    heardFrom: z.array(zV1MeshHeardFromRow),
+    packets: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    radio: zV1MeshPacketNode,
+    rows: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    truncated: z.boolean()
+});
+
+/**
+ * MeshMessageReceiver is one gateway radio's first copy of a message.
+ */
+export const zV1MeshMessageReceiver = z.object({
+    heardAt: z.iso.datetime({ offset: true }),
+    hops: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullable(),
+    late: z.boolean(),
+    radio: zV1MeshPacketNode
+});
+
+/**
+ * MeshMessage is one text message heard on a public channel, with which
+ * gateway radios received it.
+ *
+ * **`senderName` and `text` are what a stranger typed into a radio.** The
+ * name is not verified and proves nothing about who sent the message. Show
+ * both as plain text, escaped, never as markup.
+ */
+export const zV1MeshMessage = z.object({
+    channel: z.string(),
+    copiesCapped: z.boolean(),
+    corroboratedBy: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    firstHeardAt: z.iso.datetime({ offset: true }),
+    firstHops: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullable(),
+    hash: z.string(),
+    maxHops: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullable(),
+    receivers: z.array(zV1MeshMessageReceiver),
+    senderName: z.string(),
+    sentAt: z.iso.datetime({ offset: true }),
+    text: z.string()
 });
 
 /**
@@ -765,6 +870,35 @@ export const zV1MeshPushedReading = z.object({
     receivedAt: z.iso.datetime({ offset: true }),
     reporterId: z.string(),
     temperatureC: z.number().nullable()
+});
+
+/**
+ * MeshReachRadio is one gateway radio's record of a node's adverts.
+ */
+export const zV1MeshReachRadio = z.object({
+    adverts: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    copies: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    firstHeardAt: z.iso.datetime({ offset: true }),
+    hopsMax: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullable(),
+    hopsMedian: z.number().nullable(),
+    hopsMin: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullable(),
+    lastHeardAt: z.iso.datetime({ offset: true }),
+    radio: zV1MeshPacketNode
+});
+
+/**
+ * MeshReachOf is which gateway radios recorded one node's adverts.
+ */
+export const zV1MeshReachOf = z.object({
+    adverts: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    advertsCapped: z.boolean(),
+    from: z.iso.datetime({ offset: true }),
+    keptSince: z.iso.datetime({ offset: true }).nullable(),
+    node: zV1MeshPacketNode,
+    radios: z.array(zV1MeshReachRadio),
+    radiosAsked: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    to: z.iso.datetime({ offset: true }),
+    windowShortened: z.boolean()
 });
 
 /**
@@ -2172,6 +2306,49 @@ export const zV1MeshDeliveryScope = z.object({
 });
 
 /**
+ * MeshAdvertReach is the mesh nodes whose adverts the gateway radios recorded.
+ */
+export const zV1MeshAdvertReach = z.object({
+    from: z.iso.datetime({ offset: true }),
+    keptSince: z.iso.datetime({ offset: true }).nullable(),
+    nodes: z.array(zV1MeshAdvertReachNode),
+    radiosAsked: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    scope: zV1MeshDeliveryScope,
+    to: z.iso.datetime({ offset: true }),
+    totalNodes: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    truncated: z.boolean(),
+    windowShortened: z.boolean()
+});
+
+/**
+ * MeshHeardFrom is, per gateway radio, the key prefixes it received
+ * broadcast packets by.
+ */
+export const zV1MeshHeardFrom = z.object({
+    from: z.iso.datetime({ offset: true }),
+    keptSince: z.iso.datetime({ offset: true }).nullable(),
+    radios: z.array(zV1MeshHeardFromRadio),
+    scope: zV1MeshDeliveryScope,
+    to: z.iso.datetime({ offset: true }),
+    windowShortened: z.boolean()
+});
+
+/**
+ * MeshMessageList is a page of public channel messages, newest first.
+ */
+export const zV1MeshMessageList = z.object({
+    channels: z.array(z.string()),
+    from: z.iso.datetime({ offset: true }),
+    keptSince: z.iso.datetime({ offset: true }).nullable(),
+    messages: z.array(zV1MeshMessage),
+    nextBefore: z.string(),
+    scanLimited: z.boolean(),
+    scope: zV1MeshDeliveryScope,
+    to: z.iso.datetime({ offset: true }),
+    truncated: z.boolean()
+});
+
+/**
  * MeshPacketKind is what a listed packet is. Only broadcasts have a kind
  * here: a packet addressed to one node is never listed.
  *
@@ -2214,17 +2391,20 @@ export const zV1MeshPacketRoute = z.union([
 
 /**
  * MeshPacket is one broadcast packet as SIERRA's gateway radios recorded it:
- * its header, never its content or its sender.
+ * its header, and of its content only what `sender` and `message` say.
  */
 export const zV1MeshPacket = z.object({
     check: zV1MeshPacketCheck.nullable(),
     copiesCapped: z.boolean(),
     firstHeardAt: z.iso.datetime({ offset: true }),
+    firstHops: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullable(),
     hash: z.string(),
     kind: zV1MeshPacketKind,
     maxHops: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).nullable(),
+    message: zV1MeshPacketMessage.nullable(),
     receivers: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
-    route: zV1MeshPacketRoute
+    route: zV1MeshPacketRoute,
+    sender: zV1MeshPacketNode.nullable()
 });
 
 /**
@@ -3501,6 +3681,19 @@ export const zGridServiceListHistoryQuery = z.object({
  */
 export const zGridServiceListHistoryResponse = zV1EventRevisionList;
 
+export const zGridServiceGetMeshAdvertReachQuery = z.object({
+    from: z.iso.datetime({ offset: true }).optional(),
+    to: z.iso.datetime({ offset: true }).optional(),
+    place: z.string().optional(),
+    radiusKm: z.number().optional(),
+    limit: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).optional()
+});
+
+/**
+ * A successful response.
+ */
+export const zGridServiceGetMeshAdvertReachResponse = zV1MeshAdvertReach;
+
 export const zGridServiceGetMeshDeliveryQuery = z.object({
     from: z.iso.datetime({ offset: true }).optional(),
     to: z.iso.datetime({ offset: true }).optional(),
@@ -3519,6 +3712,18 @@ export const zGridServiceGetMeshDeliveryQuery = z.object({
  */
 export const zGridServiceGetMeshDeliveryResponse = zV1MeshDelivery;
 
+export const zGridServiceGetMeshHeardFromQuery = z.object({
+    from: z.iso.datetime({ offset: true }).optional(),
+    to: z.iso.datetime({ offset: true }).optional(),
+    place: z.string().optional(),
+    radiusKm: z.number().optional()
+});
+
+/**
+ * A successful response.
+ */
+export const zGridServiceGetMeshHeardFromResponse = zV1MeshHeardFrom;
+
 export const zListMeshLinksHeaders = z.object({
     'If-None-Match': z.string().optional()
 });
@@ -3533,6 +3738,21 @@ export const zListMeshLinksQuery = z.object({
  */
 export const zListMeshLinksResponse = zMeshLinkList;
 
+export const zGridServiceListMeshMessagesQuery = z.object({
+    from: z.iso.datetime({ offset: true }).optional(),
+    to: z.iso.datetime({ offset: true }).optional(),
+    place: z.string().optional(),
+    radiusKm: z.number().optional(),
+    channel: z.string().optional(),
+    limit: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).optional(),
+    before: z.string().optional()
+});
+
+/**
+ * A successful response.
+ */
+export const zGridServiceListMeshMessagesResponse = zV1MeshMessageList;
+
 export const zGridServiceListMeshPacketsQuery = z.object({
     from: z.iso.datetime({ offset: true }).optional(),
     to: z.iso.datetime({ offset: true }).optional(),
@@ -3546,7 +3766,9 @@ export const zGridServiceListMeshPacketsQuery = z.object({
         'RADIO_CHECK'
     ]).optional().default('MESH_PACKET_KIND_UNSPECIFIED'),
     limit: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).optional(),
-    before: z.string().optional()
+    before: z.string().optional(),
+    channel: z.string().optional(),
+    hasMessage: z.boolean().optional()
 });
 
 /**
@@ -3581,6 +3803,17 @@ export const zGetMeshPathQuery = z.object({
  * The search result, found or not.
  */
 export const zGetMeshPathResponse = zMeshPath;
+
+export const zGridServiceGetMeshReachOfQuery = z.object({
+    node: z.string().optional(),
+    from: z.iso.datetime({ offset: true }).optional(),
+    to: z.iso.datetime({ offset: true }).optional()
+});
+
+/**
+ * A successful response.
+ */
+export const zGridServiceGetMeshReachOfResponse = zV1MeshReachOf;
 
 export const zGridServiceGetMeshTelemetryQuery = z.object({
     node: z.string().regex(/^([mM][eE][sS][hH][cC][oO][rR][eE]:)?([0-9a-fA-F]{2}){4,32}$/),

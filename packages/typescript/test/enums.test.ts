@@ -100,7 +100,7 @@ test('the mesh delivery and packet enums are open: a new evidence, scope, kind o
  assert.equal(delivery.reach[0].senderEvidence,'EVIDENCE_FROM_THE_FUTURE');assert.equal(delivery.scope.kind,'POLYGON');assert.equal(delivery.bucket,'WEEK');
  assert.equal(delivery.reach[1].senderEvidence,'EVIDENCE_CURRENT');
  const packets=(await edited(body=>{body.packets[0].kind='BEACON';body.packets[0].route='ROUTE_FROM_THE_FUTURE';}).listMeshPackets()).data.packets;
- assert.equal(packets[0].kind,'BEACON');assert.equal(packets[0].route,'ROUTE_FROM_THE_FUTURE');assert.equal(packets[1].kind,'CHANNEL_TEXT');
+ assert.equal(packets[0].kind,'BEACON');assert.equal(packets[0].route,'ROUTE_FROM_THE_FUTURE');assert.equal(packets[2].kind,'CHANNEL_TEXT');
  // A wrong type is still an error.
  await assert.rejects(edited(body=>{body.packets[0].kind=4;}).listMeshPackets());
 });
