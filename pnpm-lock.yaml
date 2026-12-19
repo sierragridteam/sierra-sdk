@@ -164,6 +164,7 @@ settings:
 
 overrides:
   js-yaml@4.2.0: 4.3.2
+  cross-spawn@>=7.0.0 <7.1.1: ^7.1.1
 
 importers:
 
@@ -262,8 +263,8 @@ packages:
   confbox@0.3.2:
     resolution: {integrity: sha512-ZUAKhKlkCOrIGKc8cj7zek9s9z1mveHif/25nUshI2BzCRzF7KH7KHa+Lnh2ubq+e1tIlaFuP763mzW4qVoehg==}
 
-  cross-spawn@7.0.6:
-    resolution: {integrity: sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==}
+  cross-spawn@7.1.2:
+    resolution: {integrity: sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==}
     engines: {node: '>= 8'}
 
   default-browser-id@5.0.1:
@@ -438,7 +439,7 @@ snapshots:
       '@hey-api/spec-types': 0.2.0
       '@hey-api/types': 0.1.4
       ansi-colors: 4.1.3
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       open: 11.0.0
       semver: 7.8.4
     transitivePeerDependencies:
@@ -495,7 +496,7 @@ snapshots:
 
   confbox@0.3.2: {}
 
-  cross-spawn@7.0.6:
+  cross-spawn@7.1.2:
     dependencies:
       path-key: 3.1.1
       shebang-command: 2.0.0
