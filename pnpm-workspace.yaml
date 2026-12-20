@@ -6,3 +6,5 @@ packages:
 # generator's parser moves off 4.2.0.
 overrides:
   js-yaml@4.2.0: 4.3.2
+  # Security fix (Dependabot): cross-spawn command injection on Windows.
+  'cross-spawn@>=7.0.0 <7.1.1': ^7.1.1
